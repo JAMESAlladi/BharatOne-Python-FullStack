@@ -4,7 +4,7 @@ BharatOne - Main URL Configuration.
 Central routing system for the enterprise
 digital services platform.
 """
-
+from django.urls import path, include
 from django.contrib import admin
 from django.urls import include, path
 from django.http import JsonResponse
@@ -64,6 +64,8 @@ admin.site.index_title = "Enterprise Management Dashboard"
 # =====================================
 
 urlpatterns = [
+
+    path("api/v1/core/", include("apps.core.urls")),
 
 
     # Accounts Authentication API
