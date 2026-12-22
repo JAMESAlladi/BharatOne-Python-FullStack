@@ -2,7 +2,8 @@
 BharatOne E-commerce API URL Configuration.
 """
 
-from rest_framework.routers import DefaultRouter
+from rest_framework.routers import DefaultRouter, APIRootView
+from rest_framework.permissions import AllowAny
 
 from .views import (
     CategoryViewSet,
@@ -12,23 +13,33 @@ from .views import (
 
 app_name = "products"
 
-router = DefaultRouter()
 
-# Category API routes
+class PublicCatalogRootView(APIRootView):
+
+    permission_classes = [AllowAny]
+
+    authentication_classes = []
+
+
+class PublicCatalogRouter(DefaultRouter):
+
+    APIRootView = PublicCatalogRootView
+
+
+router = PublicCatalogRouter()
+
 router.register(
     r"categories",
     CategoryViewSet,
     basename="category",
 )
 
-# Brand API routes
 router.register(
     r"brands",
     BrandViewSet,
     basename="brand",
 )
 
-# Product API routes
 router.register(
     r"products",
     ProductViewSet,
