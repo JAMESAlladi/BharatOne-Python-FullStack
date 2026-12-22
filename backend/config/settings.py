@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     "drf_spectacular",
 
     "apps.accounts.apps.AccountsConfig",
+    "apps.core.apps.CoreConfig",
 ]
 
 # ==========================================
