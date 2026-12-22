@@ -58,7 +58,25 @@ INSTALLED_APPS = [
     "corsheaders",
     "django_filters",
     "drf_spectacular",
+
+    "apps.accounts.apps.AccountsConfig",
 ]
+
+# ==========================================
+# BHARATONE USER AUTHENTICATION
+# ==========================================
+
+AUTH_USER_MODEL = "accounts.User"
+
+AUTHENTICATION_BACKENDS = [
+    "django.contrib.auth.backends.ModelBackend",
+]
+
+LOGIN_URL = "/admin/login/"
+
+LOGIN_REDIRECT_URL = "/"
+
+LOGOUT_REDIRECT_URL = "/"
 
 
 # =====================================
@@ -124,61 +142,139 @@ DATABASES = {
 }
 
 
-# =====================================
-# PASSWORD VALIDATION
-# =====================================
+# ==========================================
+# PASSWORD SECURITY
+# ==========================================
 
 AUTH_PASSWORD_VALIDATORS = [
     {
-        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator",
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "UserAttributeSimilarityValidator"
+        ),
     },
     {
-        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "MinimumLengthValidator"
+        ),
+        "OPTIONS": {
+            "min_length": 12,
+        },
     },
     {
-        "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator",
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "CommonPasswordValidator"
+        ),
     },
     {
-        "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "NumericPasswordValidator"
+        ),
     },
 ]
 
 
-# =====================================
-# REST API CONFIGURATION
-# =====================================
+# ==========================================
+# DJANGO REST FRAMEWORK
+# ==========================================
 
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTICATION_CLASSES": [
-        "rest_framework_simplejwt.authentication.JWTAuthentication",
-    ],
+    "DEFAULT_AUTHENTICATION_CLASSES": (
+        "rest_framework_simplejwt.authentication."
+        "JWTAuthentication",
+    ),
 
-    "DEFAULT_PERMISSION_CLASSES": [
+    "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
-    ],
+    ),
 
-    "DEFAULT_FILTER_BACKENDS": [
-        "django_filters.rest_framework.DjangoFilterBackend",
-    ],
-
-    "DEFAULT_PAGINATION_CLASS":
-        "rest_framework.pagination.PageNumberPagination",
+    "DEFAULT_PAGINATION_CLASS": (
+        "rest_framework.pagination.PageNumberPagination"
+    ),
 
     "PAGE_SIZE": 20,
 
-    "DEFAULT_SCHEMA_CLASS":
-        "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_FILTER_BACKENDS": (
+        "django_filters.rest_framework.DjangoFilterBackend",
+        "rest_framework.filters.SearchFilter",
+        "rest_framework.filters.OrderingFilter",
+    ),
+
+    "DEFAULT_SCHEMA_CLASS": (
+        "drf_spectacular.openapi.AutoSchema"
+    ),
+
+    "DEFAULT_THROTTLE_CLASSES": (
+        "rest_framework.throttling.AnonRateThrottle",
+        "rest_framework.throttling.UserRateThrottle",
+    ),
+
+    "DEFAULT_THROTTLE_RATES": {
+        "anon": "100/minute",
+        "user": "300/minute",
+    },
 }
 
 
-# =====================================
-# JWT AUTHENTICATION
-# =====================================
+# ==========================================
+# JWT AUTHENTICATION CONFIGURATION
+# ==========================================
 
 SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=30),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    # Token lifetime
+    "ACCESS_TOKEN_LIFETIME": timedelta(
+        minutes=int(
+            os.getenv(
+                "JWT_ACCESS_TOKEN_LIFETIME",
+                "30",
+            )
+        )
+    ),
+
+    "REFRESH_TOKEN_LIFETIME": timedelta(
+        days=int(
+            os.getenv(
+                "JWT_REFRESH_TOKEN_LIFETIME",
+                "7",
+            )
+        )
+    ),
+
+    # Refresh token security
+    "ROTATE_REFRESH_TOKENS": True,
+
+    "BLACKLIST_AFTER_ROTATION": True,
+
+    "UPDATE_LAST_LOGIN": False,
+
+    # Token signing
+    "ALGORITHM": "HS256",
+
+    "SIGNING_KEY": os.getenv(
+        "JWT_SIGNING_KEY"
+    ) or SECRET_KEY,
+
+    # Authorization header
     "AUTH_HEADER_TYPES": ("Bearer",),
+
+    "AUTH_HEADER_NAME": "HTTP_AUTHORIZATION",
+
+    # User identification
+    "USER_ID_FIELD": "id",
+
+    "USER_ID_CLAIM": "user_id",
+
+    # Token configuration
+    "AUTH_TOKEN_CLASSES": (
+        "rest_framework_simplejwt.tokens.AccessToken",
+    ),
+
+    "TOKEN_TYPE_CLAIM": "token_type",
+
+    "JTI_CLAIM": "jti",
 }
 
 
