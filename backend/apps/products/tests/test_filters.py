@@ -32,8 +32,9 @@ class ProductFilterTests(APITestCase):
             username="filter_seller",
             email="filter.seller@example.com",
             password="TestSeller@2027",
-            role="seller",
         )
+        cls.seller.role = "seller"
+        cls.seller.save(update_fields=["role"])
 
         # Create categories
 

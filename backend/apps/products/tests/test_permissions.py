@@ -43,8 +43,9 @@ class ProductPermissionTests(APITestCase):
             username="permission_seller",
             email="seller@example.com",
             password="TestSeller@2027",
-            role="seller",
         )
+        cls.seller.role = "seller"
+        cls.seller.save(update_fields=["role"])
 
         # Create administrator
 

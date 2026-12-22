@@ -37,8 +37,9 @@ class ProductSerializerTests(TestCase):
             username="serializer_seller",
             email="serializer@example.com",
             password="TestSeller@2027",
-            role="seller",
         )
+        cls.seller.role = "seller"
+        cls.seller.save(update_fields=["role"])
 
         cls.category = Category.objects.create(
             name="Electronics",
