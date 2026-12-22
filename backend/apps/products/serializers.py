@@ -95,3 +95,33 @@ class ProductImageSerializer(serializers.ModelSerializer):
         )
 
         read_only_fields = fields
+
+
+# ==========================================
+# INVENTORY SERIALIZER
+# ==========================================
+
+class InventorySerializer(serializers.ModelSerializer):
+
+    is_in_stock = serializers.BooleanField(
+        read_only=True,
+    )
+
+    is_low_stock = serializers.BooleanField(
+        read_only=True,
+    )
+
+    stock_status = serializers.CharField(
+        read_only=True,
+    )
+
+    class Meta:
+        model = Inventory
+
+        fields = (
+            "is_in_stock",
+            "is_low_stock",
+            "stock_status",
+        )
+
+        read_only_fields = fields
