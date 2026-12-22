@@ -65,14 +65,14 @@ admin.site.index_title = "Enterprise Management Dashboard"
 
 urlpatterns = [
 
+     # Accounts Authentication API
+    path("api/v1/auth/", include("apps.accounts.urls")),
+
+    # Core API
     path("api/v1/core/", include("apps.core.urls")),
 
-
-    # Accounts Authentication API
-    path(
-        "api/v1/auth/",
-        include("apps.accounts.urls"),
-    ),
+    # E-commerce Catalog API
+    path("api/v1/catalog/", include("apps.products.urls")),
 
 
     # Home
