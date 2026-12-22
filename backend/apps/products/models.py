@@ -333,3 +333,99 @@ class ProductImage(BaseModel):
 
     def __str__(self):
         return f"Image for {self.product.name}"
+
+
+# ==========================================
+# PRODUCT INVENTORY MODEL
+# ==========================================
+
+class Inventory(BaseModel):
+
+    product = models.OneToOneField(
+        Product,
+        on_delete=models.CASCADE,
+        related_name="inventory",
+    )
+
+    quantity = models.PositiveIntegerField(
+        default=0,
+    )
+
+    reserved_quantity = models.PositiveIntegerField(
+        default=0,
+    )
+
+    low_stock_threshold = models.PositiveIntegerField(
+        default=10,
+    )
+
+    warehouse_location = models.CharField(
+        max_length=255,
+        blank=True,
+    )
+
+    last_restocked_at = models.DateTimeField(
+        blank=True,
+        null=True,
+    )
+
+    class Meta:
+        db_table = "product_inventory"
+
+        verbose_name = "Inventory"
+
+        verbose_name_plural = "Inventories"
+
+        ordering = ["-updated_at"]
+
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    quantity__gte=0
+                ),
+                name="inventory_positive_quantity",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    reserved_quantity__gte=0
+                ),
+                name="inventory_positive_reserved",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    reserved_quantity__lte=models.F(
+                        "quantity"
+                    )
+                ),
+                name="inventory_valid_reserved_stock",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Inventory - {self.product.name}"
+
+    @property
+    def available_quantity(self):
+        return self.quantity - self.reserved_quantity
+
+    @property
+    def is_in_stock(self):
+        return self.available_quantity > 0
+
+    @property
+    def is_low_stock(self):
+        return (
+            self.available_quantity
+            <= self.low_stock_threshold
+        )
+
+    @property
+    def stock_status(self):
+
+        if not self.is_in_stock:
+            return "out_of_stock"
+
+        if self.is_low_stock:
+            return "low_stock"
+
+        return "in_stock"
