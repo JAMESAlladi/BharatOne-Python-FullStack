@@ -14,7 +14,9 @@ License: MIT
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import RegexValidator
 from django.db import models
+from django.db.models.functions import Lower
 
+from .managers import UserManager
 
 class User(AbstractUser):
     """
@@ -120,7 +122,8 @@ class User(AbstractUser):
         auto_now=True,
     )
 
-    # Authentication configuration
+    objects = UserManager()
+  
     USERNAME_FIELD = "username"
 
     REQUIRED_FIELDS = ["email"]
@@ -133,6 +136,13 @@ class User(AbstractUser):
         verbose_name_plural = "Users"
 
         ordering = ["-created_at"]
+        
+         constraints = [
+            models.UniqueConstraint(
+                Lower("email"),
+                name="users_email_case_insensitive_unique",
+            ),
+        ]
 
     def __str__(self):
         return self.username
