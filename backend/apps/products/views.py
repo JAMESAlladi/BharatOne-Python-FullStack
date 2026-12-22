@@ -3,11 +3,16 @@ BharatOne E-commerce REST API Views.
 """
 
 from django.db.models import Q
+from django.db.models.functions import Coalesce
 
-from rest_framework import viewsets
+from django_filters.rest_framework import DjangoFilterBackend
+
+from rest_framework import viewsets, filters
 from rest_framework.permissions import AllowAny
 
 from .models import Category, Brand, Product
+
+from .filters import ProductFilter
 
 from .serializers import (
     CategorySerializer,
@@ -70,6 +75,33 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
 
     lookup_field = "slug"
 
+    filter_backends = [
+        DjangoFilterBackend,
+        filters.SearchFilter,
+        filters.OrderingFilter,
+    ]
+
+    filterset_class = ProductFilter
+
+    search_fields = [
+        "name",
+        "sku",
+        "short_description",
+        "description",
+        "category__name",
+        "brand__name",
+    ]
+
+    ordering_fields = [
+        "name",
+        "price",
+        "effective_price",
+        "created_at",
+        "updated_at",
+    ]
+
+    ordering = ["-created_at", "id"]
+
     def get_queryset(self):
 
         return Product.objects.filter(
@@ -91,7 +123,12 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
             "category__parent",
             "brand",
             "inventory",
-        ).order_by("-created_at")
+        ).annotate(
+            effective_price=Coalesce(
+                "discount_price",
+                "price",
+            )
+        ).order_by("-created_at", "id")
 
     def get_serializer_class(self):
 
@@ -99,3 +136,6 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
             return ProductDetailSerializer
 
         return ProductListSerializer
+
+    
+      
