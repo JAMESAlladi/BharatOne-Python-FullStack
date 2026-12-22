@@ -10,6 +10,7 @@ Framework: Django REST Framework
 License: MIT
 """
 
+from drf_spectacular.utils import extend_schema
 from django.contrib.auth.password_validation import (
     validate_password,
 )
@@ -266,6 +267,12 @@ class UserLogoutView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        request=LogoutSerializer,
+        responses={204: None},
+    )
+
+    
     def post(self, request):
 
         serializer = LogoutSerializer(
