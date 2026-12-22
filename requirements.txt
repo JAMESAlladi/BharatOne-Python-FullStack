@@ -1,0 +1,81 @@
+# BharatOne - Python Backend Dependencies
+
+# Django Backend
+Django
+djangorestframework
+django-cors-headers
+djangorestframework-simplejwt
+django-filter
+
+# Database
+psycopg[binary]
+SQLAlchemy
+alembic
+
+# FastAPI Microservices
+fastapi
+uvicorn
+pydantic
+pydantic-settings
+
+# Environment Configuration
+python-dotenv
+
+# Caching and Background Tasks
+redis
+celery
+django-celery-beat
+
+# Authentication and Security
+PyJWT
+bcrypt
+cryptography
+
+# API Documentation
+drf-spectacular
+
+# Payment Integration
+razorpay
+
+# Image and File Management
+Pillow
+python-multipart
+
+# Cloud Integration
+boto3
+django-storages
+
+# HTTP Requests
+requests
+httpx
+
+# Data Analytics and Machine Learning
+numpy
+pandas
+scikit-learn
+
+# Artificial Intelligence
+langchain
+langchain-openai
+
+# Real-Time Communication
+channels
+channels-redis
+daphne
+
+# Testing
+pytest
+pytest-django
+pytest-cov
+factory-boy
+
+# Code Quality
+black
+ruff
+isort
+
+# Production Server
+gunicorn
+
+# Monitoring
+prometheus-client
