@@ -193,3 +193,144 @@ class UserRegistrationSerializer(
             )
 
         return user
+        
+        
+class UserProfileSerializer(serializers.ModelSerializer):
+    """Retrieve and update user profile information."""
+
+    full_name = serializers.CharField(read_only=True)
+
+    role_display = serializers.CharField(
+        source="get_role_display",
+        read_only=True,
+    )
+
+    is_verified = serializers.BooleanField(
+        read_only=True,
+    )
+
+    class Meta:
+        model = User
+
+        fields = [
+            "id",
+            "username",
+            "email",
+            "first_name",
+            "last_name",
+            "full_name",
+            "phone_number",
+            "role",
+            "role_display",
+            "profile_picture",
+            "bio",
+            "preferred_language",
+            "country",
+            "is_active",
+            "is_email_verified",
+            "is_phone_verified",
+            "is_verified",
+            "date_joined",
+            "last_login",
+            "created_at",
+            "updated_at",
+        ]
+
+        read_only_fields = [
+            "id",
+            "username",
+            "email",
+            "full_name",
+            "role",
+            "role_display",
+            "profile_picture",
+            "is_active",
+            "is_email_verified",
+            "is_phone_verified",
+            "is_verified",
+            "date_joined",
+            "last_login",
+            "created_at",
+            "updated_at",
+        ]
+
+    def validate_first_name(self, value):
+        return value.strip()
+
+    def validate_last_name(self, value):
+        return value.strip()
+
+    def validate_bio(self, value):
+        value = value.strip()
+
+        if len(value) > 500:
+            raise serializers.ValidationError(
+                "Biography cannot exceed 500 characters."
+            )
+
+        return value
+
+    def validate_preferred_language(self, value):
+        supported_languages = [
+            "en", "hi", "te", "ta", "kn",
+            "ml", "mr", "bn", "gu", "pa",
+        ]
+
+        value = value.strip().lower()
+
+        if value not in supported_languages:
+            raise serializers.ValidationError(
+                "Unsupported language preference."
+            )
+
+        return value
+
+    def validate_country(self, value):
+        supported_countries = [
+            "IN", "US", "GB", "FR", "DE",
+            "CA", "AU", "AE", "SG", "JP",
+        ]
+
+        value = value.strip().upper()
+
+        if value not in supported_countries:
+            raise serializers.ValidationError(
+                "Unsupported country code."
+            )
+
+        return value
+
+    def update(self, instance, validated_data):
+        editable_fields = [
+            "first_name",
+            "last_name",
+            "phone_number",
+            "bio",
+            "preferred_language",
+            "country",
+        ]
+
+        update_fields = []
+
+        if (
+            "phone_number" in validated_data
+            and validated_data["phone_number"]
+            != instance.phone_number
+        ):
+            instance.is_phone_verified = False
+            update_fields.append("is_phone_verified")
+
+        for field in editable_fields:
+            if field in validated_data:
+                setattr(
+                    instance,
+                    field,
+                    validated_data[field],
+                )
+                update_fields.append(field)
+
+        if update_fields:
+            update_fields.append("updated_at")
+            instance.save(update_fields=update_fields)
+
+        return instance
