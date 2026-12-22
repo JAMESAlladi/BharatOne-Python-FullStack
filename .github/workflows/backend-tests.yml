@@ -1,0 +1,246 @@
+# BharatOne - Backend CI/CD Testing Workflow
+# Developer: James Alladi
+# Framework: Django REST Framework
+# Database: PostgreSQL
+# License: MIT
+
+name: BharatOne Backend CI
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+
+  pull_request:
+    branches:
+      - main
+      - develop
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  backend-tests:
+
+    name: Django Backend Tests
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 30
+
+    # ==========================================
+    # POSTGRESQL SERVICE
+    # ==========================================
+
+    services:
+
+      postgres:
+
+        image: postgres:16
+
+        env:
+          POSTGRES_DB: bharatone_ci
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_test_password
+
+        ports:
+          - 5432:5432
+
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    # ==========================================
+    # TEST ENVIRONMENT VARIABLES
+    # ==========================================
+
+    env:
+
+      DJANGO_SETTINGS_MODULE: config.testing
+
+      SECRET_KEY: bharatone-ci-test-only-key
+
+      DEBUG: "False"
+
+      TEST_USE_POSTGRES: "True"
+
+      TEST_DB_USER: postgres
+
+      TEST_DB_PASSWORD: ci_test_password
+
+      TEST_DB_HOST: 127.0.0.1
+
+      TEST_DB_PORT: "5432"
+
+      PYTHONUNBUFFERED: "1"
+
+    steps:
+
+      # ==========================================
+      # CHECKOUT SOURCE CODE
+      # ==========================================
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # ==========================================
+      # INSTALL PYTHON
+      # ==========================================
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      # ==========================================
+      # INSTALL DEPENDENCIES
+      # ==========================================
+
+      - name: Upgrade pip
+        run: python -m pip install --upgrade pip
+
+      - name: Install project dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install coverage
+        run: pip install coverage
+
+      - name: Check installed dependencies
+        run: pip check
+
+      # ==========================================
+      # DJANGO SYSTEM CHECK
+      # ==========================================
+
+      - name: Run Django system checks
+        working-directory: backend
+
+        run: |
+          python manage.py check \
+            --settings=config.testing
+
+      # ==========================================
+      # DATABASE MIGRATIONS
+      # ==========================================
+
+      - name: Generate initial accounts migration
+        working-directory: backend
+
+        run: |
+          python manage.py makemigrations accounts \
+            --settings=config.testing \
+            --noinput
+
+      - name: Upload generated migration files
+        uses: actions/upload-artifact@v4
+
+        with:
+          name: accounts-migrations
+          path: backend/apps/accounts/migrations/*.py
+          retention-days: 7
+
+      - name: Check pending model changes
+        working-directory: backend
+
+        run: |
+          python manage.py makemigrations \
+            --check \
+            --dry-run \
+            --settings=config.testing
+
+      - name: Apply database migrations
+        working-directory: backend
+
+        run: |
+          python manage.py migrate \
+            --settings=config.testing \
+            --noinput
+
+      - name: Display migration status
+        working-directory: backend
+
+        run: |
+          python manage.py showmigrations \
+            --settings=config.testing
+
+      # ==========================================
+      # AUTOMATED AUTHENTICATION TESTS
+      # ==========================================
+
+      - name: Execute authentication tests
+        working-directory: backend
+
+        run: |
+          coverage run --source=apps.accounts \
+            manage.py test apps.accounts \
+            --settings=config.testing \
+            --verbosity=2 \
+            --noinput
+
+      # ==========================================
+      # TEST COVERAGE REPORTS
+      # ==========================================
+
+      - name: Display test coverage
+        if: always()
+        working-directory: backend
+
+        run: |
+          if [ -f .coverage ]; then
+            coverage report -m
+          fi
+
+      - name: Generate coverage reports
+        if: always()
+        working-directory: backend
+
+        run: |
+          if [ -f .coverage ]; then
+            coverage xml -o coverage.xml
+            coverage html -d htmlcov
+          fi
+
+      - name: Upload coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+
+        with:
+          name: backend-test-coverage
+
+          path: |
+            backend/coverage.xml
+            backend/htmlcov/
+
+          retention-days: 7
+
+          if-no-files-found: warn
+
+      # ==========================================
+      # WORKFLOW SUMMARY
+      # ==========================================
+
+      - name: Generate workflow summary
+        if: always()
+
+        run: |
+          echo "## BharatOne Backend CI" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Python: 3.12" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Database: PostgreSQL 16" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Framework: Django REST Framework" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Module: Accounts" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Job status: ${{ job.status }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Developer: James Alladi" >> "$GITHUB_STEP_SUMMARY"
