@@ -1,0 +1,355 @@
+/* =====================================
+   BharatOne - Global Stylesheet
+   Enterprise Digital Services Platform
+===================================== */
+
+@import "tailwindcss";
+
+
+/* =====================================
+   DESIGN VARIABLES
+===================================== */
+
+:root {
+  --primary-color: #4f46e5;
+  --primary-dark: #3730a3;
+  --secondary-color: #0f172a;
+  --accent-color: #f97316;
+
+  --success-color: #16a34a;
+  --warning-color: #f59e0b;
+  --danger-color: #dc2626;
+
+  --background-color: #f8fafc;
+  --surface-color: #ffffff;
+  --text-primary: #0f172a;
+  --text-secondary: #64748b;
+  --border-color: #e2e8f0;
+
+  --border-radius: 12px;
+
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.12);
+}
+
+
+/* =====================================
+   GLOBAL RESET
+===================================== */
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+
+  font-family: Inter, Arial, sans-serif;
+
+  background-color: var(--background-color);
+  color: var(--text-primary);
+
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+}
+
+
+/* =====================================
+   CONTAINER
+===================================== */
+
+.bharat-container {
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+
+/* =====================================
+   BUTTONS
+===================================== */
+
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  gap: 8px;
+  padding: 12px 24px;
+
+  background: var(--primary-color);
+  color: white;
+
+  border: none;
+  border-radius: var(--border-radius);
+
+  font-weight: 600;
+  transition: background 0.2s ease,
+              transform 0.2s ease;
+}
+
+.btn-primary:hover {
+  background: var(--primary-dark);
+  transform: translateY(-2px);
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 12px 24px;
+
+  background: white;
+  color: var(--primary-color);
+
+  border: 1px solid var(--primary-color);
+  border-radius: var(--border-radius);
+
+  font-weight: 600;
+}
+
+.btn-secondary:hover {
+  background: #eef2ff;
+}
+
+
+/* =====================================
+   CARD COMPONENTS
+===================================== */
+
+.bharat-card {
+  background: var(--surface-color);
+
+  border: 1px solid var(--border-color);
+  border-radius: var(--border-radius);
+
+  padding: 24px;
+  box-shadow: var(--shadow-sm);
+
+  transition: transform 0.3s ease,
+              box-shadow 0.3s ease;
+}
+
+.bharat-card:hover {
+  transform: translateY(-5px);
+  box-shadow: var(--shadow-md);
+}
+
+
+/* =====================================
+   FORM COMPONENTS
+===================================== */
+
+.form-input {
+  width: 100%;
+  padding: 12px 16px;
+
+  background: white;
+
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+
+  color: var(--text-primary);
+
+  transition: border-color 0.2s ease,
+              box-shadow 0.2s ease;
+}
+
+.form-input:focus {
+  outline: none;
+  border-color: var(--primary-color);
+
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
+}
+
+.form-label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+
+/* =====================================
+   HERO SECTION
+===================================== */
+
+.hero-gradient {
+  background: linear-gradient(
+    135deg,
+    #0f172a 0%,
+    #312e81 50%,
+    #4f46e5 100%
+  );
+
+  color: white;
+}
+
+
+/* =====================================
+   SERVICE GRID
+===================================== */
+
+.service-grid {
+  display: grid;
+
+  grid-template-columns:
+    repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+
+  gap: 24px;
+}
+
+
+/* =====================================
+   STATUS LABELS
+===================================== */
+
+.status-success {
+  background: #dcfce7;
+  color: #166534;
+
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+
+.status-warning {
+  background: #fef3c7;
+  color: #92400e;
+
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+
+.status-error {
+  background: #fee2e2;
+  color: #991b1b;
+
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+
+
+/* =====================================
+   LOADING SPINNER
+===================================== */
+
+.loading-spinner {
+  width: 40px;
+  height: 40px;
+
+  border: 4px solid #e2e8f0;
+  border-top-color: var(--primary-color);
+  border-radius: 50%;
+
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+
+/* =====================================
+   ANIMATIONS
+===================================== */
+
+.fade-in {
+  animation: fadeIn 0.5s ease-in-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+
+/* =====================================
+   ACCESSIBILITY
+===================================== */
+
+:focus-visible {
+  outline: 3px solid var(--primary-color);
+  outline-offset: 3px;
+}
+
+::selection {
+  background: var(--primary-color);
+  color: white;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+
+/* =====================================
+   RESPONSIVE DESIGN
+===================================== */
+
+@media (max-width: 768px) {
+  .bharat-container {
+    padding: 0 16px;
+  }
+
+  .service-grid {
+    gap: 16px;
+  }
+
+  .bharat-card {
+    padding: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .service-grid {
+    grid-template-columns: 1fr;
+  }
+}
