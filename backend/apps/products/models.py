@@ -272,3 +272,64 @@ class Product(BaseModel):
             and not self.is_deleted
             and self.status == self.Status.PUBLISHED
         )
+# ==========================================
+# PRODUCT IMAGE MODEL
+# ==========================================
+
+class ProductImage(BaseModel):
+
+    product = models.ForeignKey(
+        Product,
+        on_delete=models.CASCADE,
+        related_name="images",
+    )
+
+    image = models.ImageField(
+        upload_to="products/%Y/%m/",
+    )
+
+    alt_text = models.CharField(
+        max_length=255,
+        blank=True,
+    )
+
+    caption = models.CharField(
+        max_length=255,
+        blank=True,
+    )
+
+    is_primary = models.BooleanField(
+        default=False,
+        db_index=True,
+    )
+
+    display_order = models.PositiveIntegerField(
+        default=0,
+    )
+
+    class Meta:
+        db_table = "product_images"
+
+        verbose_name = "Product Image"
+
+        verbose_name_plural = "Product Images"
+
+        ordering = [
+            "-is_primary",
+            "display_order",
+            "created_at",
+        ]
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["product"],
+                condition=models.Q(
+                    is_primary=True,
+                    is_deleted=False,
+                ),
+                name="unique_primary_product_image",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Image for {self.product.name}"
