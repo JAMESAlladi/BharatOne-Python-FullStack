@@ -74,3 +74,24 @@ class BrandSerializer(serializers.ModelSerializer):
         )
 
         read_only_fields = fields
+
+# ==========================================
+# PRODUCT IMAGE SERIALIZER
+# ==========================================
+
+class ProductImageSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = ProductImage
+
+        fields = (
+            "id",
+            "image",
+            "alt_text",
+            "caption",
+            "is_primary",
+            "display_order",
+            "created_at",
+        )
+
+        read_only_fields = fields
