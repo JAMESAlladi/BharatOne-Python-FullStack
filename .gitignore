@@ -1,0 +1,273 @@
+# ==========================================
+# BharatOne - Git Ignore Configuration
+# Python Full-Stack Development
+# ==========================================
+
+
+# ==========================================
+# PYTHON
+# ==========================================
+
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+wheels/
+build/
+dist/
+develop-eggs/
+downloads/
+parts/
+sdist/
+MANIFEST
+
+
+# ==========================================
+# PYTHON VIRTUAL ENVIRONMENTS
+# ==========================================
+
+.venv/
+venv/
+env/
+ENV/
+virtualenv/
+venv.bak/
+env.bak/
+
+
+# ==========================================
+# DJANGO
+# ==========================================
+
+*.log
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+media/
+staticfiles/
+
+
+# ==========================================
+# ENVIRONMENT VARIABLES AND SECRETS
+# ==========================================
+
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+*.pem
+*.key
+*.p12
+*.pfx
+
+credentials.json
+service-account.json
+service-account-key.json
+secrets.json
+secrets.yaml
+secrets.yml
+
+secrets/
+
+
+# ==========================================
+# NODE.JS AND REACT
+# ==========================================
+
+node_modules/
+dist/
+dist-ssr/
+.next/
+.nuxt/
+out/
+.cache/
+.parcel-cache/
+.vite/
+
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+.npm/
+.eslintcache
+.stylelintcache
+
+
+# ==========================================
+# TESTING AND COVERAGE
+# ==========================================
+
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage/
+.tox/
+.nox/
+.hypothesis/
+test-results/
+playwright-report/
+junit.xml
+
+
+# ==========================================
+# PYTHON CODE QUALITY
+# ==========================================
+
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.ruff_cache/
+.pytype/
+.pyre/
+
+
+# ==========================================
+# DATABASE FILES
+# ==========================================
+
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+*.dump
+
+database_backups/
+postgres_data/
+redis_data/
+dump.rdb
+appendonly.aof
+
+
+# ==========================================
+# CELERY
+# ==========================================
+
+celerybeat-schedule
+celerybeat-schedule.*
+celerybeat.pid
+celery.pid
+
+
+# ==========================================
+# ARTIFICIAL INTELLIGENCE
+# ==========================================
+
+.ipynb_checkpoints/
+.mlflow/
+mlruns/
+mlartifacts/
+wandb/
+runs/
+checkpoints/
+model_artifacts/
+
+*.pt
+*.pth
+*.h5
+*.keras
+*.onnx
+*.joblib
+*.pkl
+*.safetensors
+
+
+# ==========================================
+# CLOUD AND INFRASTRUCTURE
+# ==========================================
+
+.aws/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+
+docker-compose.override.yml
+
+
+# ==========================================
+# IDE AND EDITOR FILES
+# ==========================================
+
+.vscode/
+.idea/
+*.iml
+*.swp
+*.swo
+*.sublime-workspace
+.history/
+
+
+# ==========================================
+# MACOS
+# ==========================================
+
+.DS_Store
+.AppleDouble
+.LSOverride
+.Spotlight-V100
+.Trashes
+._*
+
+
+# ==========================================
+# WINDOWS
+# ==========================================
+
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+
+# ==========================================
+# TEMPORARY FILES
+# ==========================================
+
+*.tmp
+*.temp
+*.bak
+*.backup
+*.orig
+*.pid
+*.lock.tmp
+
+tmp/
+temp/
+logs/
+
+
+# ==========================================
+# DOCUMENTATION BUILD
+# ==========================================
+
+docs/_build/
+site/
+
+
+# ==========================================
+# IMPORTANT TRACKED FILES
+# ==========================================
+# Keep these files in version control:
+#
+# .env.example
+# frontend/.env.example
+# requirements.txt
+# package.json
+# package-lock.json
+# Django migration files
+# Dockerfile
+# docker-compose.yml
+# README.md
+# LICENSE
+# GitHub Actions workflows
+# ==========================================
