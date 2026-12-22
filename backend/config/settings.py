@@ -184,6 +184,9 @@ AUTH_PASSWORD_VALIDATORS = [
 # ==========================================
 
 REST_FRAMEWORK = {
+    "EXCEPTION_HANDLER": "apps.core.exceptions.custom_exception_handler",
+
+    
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "rest_framework_simplejwt.authentication."
         "JWTAuthentication",
