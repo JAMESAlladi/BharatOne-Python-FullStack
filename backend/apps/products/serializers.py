@@ -217,3 +217,48 @@ class ProductListSerializer(serializers.ModelSerializer):
             inventory,
             context=self.context,
         ).data
+# ==========================================
+# PRODUCT DETAIL SERIALIZER
+# ==========================================
+
+class ProductDetailSerializer(ProductListSerializer):
+
+    category = CategorySerializer(
+        read_only=True,
+    )
+
+    brand = BrandSerializer(
+        read_only=True,
+    )
+
+    images = serializers.SerializerMethodField()
+
+    class Meta(ProductListSerializer.Meta):
+
+        fields = ProductListSerializer.Meta.fields + (
+            "description",
+            "category",
+            "brand",
+            "images",
+            "specifications",
+            "updated_at",
+        )
+
+        read_only_fields = fields
+
+    def get_images(self, obj):
+
+        images = obj.images.filter(
+            is_active=True,
+            is_deleted=False,
+        ).order_by(
+            "-is_primary",
+            "display_order",
+            "created_at",
+        )
+
+        return ProductImageSerializer(
+            images,
+            many=True,
+            context=self.context,
+        ).data
