@@ -1,6 +1,10 @@
 """
 BharatOne E-commerce Database Models.
 """
+from decimal import Decimal
+
+from django.conf import settings
+from django.core.validators import MinValueValidator
 
 from django.db import models
 
@@ -113,3 +117,158 @@ class Brand(BaseModel):
 
     def __str__(self):
         return self.name
+# ==========================================
+# PRODUCT MODEL
+# ==========================================
+
+class Product(BaseModel):
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        PUBLISHED = "published", "Published"
+        ARCHIVED = "archived", "Archived"
+
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.PROTECT,
+        related_name="products",
+    )
+
+    brand = models.ForeignKey(
+        Brand,
+        on_delete=models.PROTECT,
+        related_name="products",
+        blank=True,
+        null=True,
+    )
+
+    seller = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="products",
+    )
+
+    name = models.CharField(
+        max_length=255,
+        db_index=True,
+    )
+
+    slug = models.SlugField(
+        max_length=280,
+        unique=True,
+    )
+
+    sku = models.CharField(
+        max_length=100,
+        unique=True,
+    )
+
+    short_description = models.CharField(
+        max_length=500,
+        blank=True,
+    )
+
+    description = models.TextField()
+
+    price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[
+            MinValueValidator(Decimal("0.01"))
+        ],
+    )
+
+    discount_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        blank=True,
+        null=True,
+        validators=[
+            MinValueValidator(Decimal("0.01"))
+        ],
+    )
+
+    currency = models.CharField(
+        max_length=3,
+        default="INR",
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.DRAFT,
+        db_index=True,
+    )
+
+    is_featured = models.BooleanField(
+        default=False,
+        db_index=True,
+    )
+
+    specifications = models.JSONField(
+        default=dict,
+        blank=True,
+    )
+
+    class Meta:
+        db_table = "products"
+
+        ordering = ["-created_at"]
+
+        indexes = [
+            models.Index(
+                fields=["category", "status"]
+            ),
+            models.Index(
+                fields=["seller", "status"]
+            ),
+        ]
+
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(price__gt=0),
+                name="product_positive_price",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(discount_price__isnull=True)
+                    | (
+                        models.Q(discount_price__gt=0)
+                        & models.Q(
+                            discount_price__lt=models.F("price")
+                        )
+                    )
+                ),
+                name="product_valid_discount",
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+    @property
+    def selling_price(self):
+        if self.discount_price is not None:
+            return self.discount_price
+
+        return self.price
+
+    @property
+    def discount_percentage(self):
+        if self.discount_price is None:
+            return Decimal("0.00")
+
+        discount = (
+            (self.price - self.discount_price)
+            / self.price
+        ) * Decimal("100")
+
+        return round(discount, 2)
+
+    @property
+    def is_available(self):
+        return (
+            self.is_active
+            and not self.is_deleted
+            and self.status == self.Status.PUBLISHED
+        )
