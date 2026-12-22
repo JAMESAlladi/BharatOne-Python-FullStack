@@ -128,12 +128,6 @@ class User(AbstractUser):
 
     REQUIRED_FIELDS = ["email"]
 
-        objects = UserManager()
-
-    USERNAME_FIELD = "username"
-
-    REQUIRED_FIELDS = ["email"]
-
     class Meta:
         db_table = "users"
 
