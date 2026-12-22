@@ -128,6 +128,12 @@ class User(AbstractUser):
 
     REQUIRED_FIELDS = ["email"]
 
+        objects = UserManager()
+
+    USERNAME_FIELD = "username"
+
+    REQUIRED_FIELDS = ["email"]
+
     class Meta:
         db_table = "users"
 
@@ -136,13 +142,17 @@ class User(AbstractUser):
         verbose_name_plural = "Users"
 
         ordering = ["-created_at"]
-        
-         constraints = [
+
+        constraints = [
             models.UniqueConstraint(
                 Lower("email"),
                 name="users_email_case_insensitive_unique",
             ),
         ]
+
+
+   
+
 
     def __str__(self):
         return self.username
