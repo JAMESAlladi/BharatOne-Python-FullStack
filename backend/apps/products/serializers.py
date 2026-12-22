@@ -125,3 +125,95 @@ class InventorySerializer(serializers.ModelSerializer):
         )
 
         read_only_fields = fields
+# ==========================================
+# PRODUCT LIST SERIALIZER
+# ==========================================
+
+class ProductListSerializer(serializers.ModelSerializer):
+
+    category_name = serializers.CharField(
+        source="category.name",
+        read_only=True,
+    )
+
+    brand_name = serializers.CharField(
+        source="brand.name",
+        read_only=True,
+        default=None,
+    )
+
+    selling_price = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        read_only=True,
+    )
+
+    discount_percentage = serializers.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        read_only=True,
+    )
+
+    primary_image = serializers.SerializerMethodField()
+
+    inventory = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Product
+
+        fields = (
+            "id",
+            "name",
+            "slug",
+            "sku",
+            "short_description",
+            "category_name",
+            "brand_name",
+            "price",
+            "discount_price",
+            "selling_price",
+            "discount_percentage",
+            "currency",
+            "primary_image",
+            "inventory",
+            "is_featured",
+            "created_at",
+        )
+
+        read_only_fields = fields
+
+    def get_primary_image(self, obj):
+
+        image = obj.images.filter(
+            is_primary=True,
+            is_active=True,
+            is_deleted=False,
+        ).first()
+
+        if image is None:
+            return None
+
+        return ProductImageSerializer(
+            image,
+            context=self.context,
+        ).data
+
+    def get_inventory(self, obj):
+
+        inventory = getattr(obj, "inventory", None)
+
+        if (
+            inventory is None
+            or not inventory.is_active
+            or inventory.is_deleted
+        ):
+            return {
+                "is_in_stock": False,
+                "is_low_stock": True,
+                "stock_status": "out_of_stock",
+            }
+
+        return InventorySerializer(
+            inventory,
+            context=self.context,
+        ).data
