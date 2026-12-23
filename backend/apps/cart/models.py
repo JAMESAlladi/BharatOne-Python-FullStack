@@ -317,3 +317,123 @@ class Wishlist(BaseModel):
             is_active=True,
             is_deleted=False,
         ).exists()
+
+
+class WishlistItem(BaseModel):
+    """
+    Represents an individual product saved
+    inside a customer's wishlist.
+    """
+
+    wishlist = models.ForeignKey(
+        Wishlist,
+        on_delete=models.CASCADE,
+        related_name="items",
+    )
+
+    product = models.ForeignKey(
+        "products.Product",
+        on_delete=models.CASCADE,
+        related_name="wishlist_items",
+    )
+
+    notes = models.CharField(
+        max_length=500,
+        blank=True,
+        default="",
+    )
+
+    class Meta:
+        db_table = "wishlist_items"
+
+        verbose_name = "Wishlist Item"
+
+        verbose_name_plural = "Wishlist Items"
+
+        ordering = ["-created_at"]
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["wishlist", "product"],
+                name="unique_wishlist_product",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.wishlist.user.username} - "
+            f"{self.product.name}"
+        )
+
+    @property
+    def current_price(self):
+        """
+        Returns the current product selling price.
+        """
+
+        return self.product.selling_price
+
+    @property
+    def original_price(self):
+        """
+        Returns the original product price.
+        """
+
+        return self.product.price
+
+    @property
+    def discount_percentage(self):
+        """
+        Returns the current product discount percentage.
+        """
+
+        return self.product.discount_percentage
+
+    @property
+    def is_on_sale(self):
+        """
+        Checks whether the product has a discount.
+        """
+
+        return (
+            self.product.discount_price is not None
+            and self.product.discount_price
+            < self.product.price
+        )
+
+    @property
+    def is_available(self):
+        """
+        Checks whether the saved product is currently
+        visible and available for purchase.
+        """
+
+        product = self.product
+
+        inventory = getattr(
+            product,
+            "inventory",
+            None,
+        )
+
+        return (
+            product.is_active
+            and not product.is_deleted
+            and product.status == "published"
+            and product.category.is_active
+            and not product.category.is_deleted
+            and product.seller.is_active
+            and product.seller.role == "seller"
+            and (
+                product.brand is None
+                or (
+                    product.brand.is_active
+                    and not product.brand.is_deleted
+                )
+            )
+            and inventory is not None
+            and inventory.is_active
+            and not inventory.is_deleted
+            and inventory.quantity
+            > inventory.reserved_quantity
+        )
