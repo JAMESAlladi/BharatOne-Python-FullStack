@@ -380,3 +380,101 @@ if not DEBUG:
     SECURE_CONTENT_TYPE_NOSNIFF = True
 
 X_FRAME_OPTIONS = "DENY"
+
+# ==========================================================
+# BHARATONE PAYMENT GATEWAY CONFIGURATION
+# ==========================================================
+
+RAZORPAY_ENABLED = (
+    os.getenv("RAZORPAY_ENABLED", "False").lower() == "true"
+)
+
+RAZORPAY_KEY_ID = os.getenv(
+    "RAZORPAY_KEY_ID",
+    "",
+)
+
+RAZORPAY_KEY_SECRET = os.getenv(
+    "RAZORPAY_KEY_SECRET",
+    "",
+)
+
+RAZORPAY_WEBHOOK_SECRET = os.getenv(
+    "RAZORPAY_WEBHOOK_SECRET",
+    "",
+)
+
+RAZORPAY_TEST_MODE = True
+
+RAZORPAY_CURRENCY = "INR"
+
+RAZORPAY_TIMEOUT = 30
+
+
+# ==========================================================
+# PAYMENT MANAGEMENT SETTINGS
+# ==========================================================
+
+PAYMENT_SETTINGS = {
+    "DEFAULT_GATEWAY": "razorpay",
+    "DEFAULT_CURRENCY": "INR",
+    "TEST_MODE": True,
+    "MIN_AMOUNT": "1.00",
+    "MAX_AMOUNT": "500000.00",
+    "MAX_PAYMENT_ATTEMPTS": 5,
+    "MAX_WEBHOOK_RETRIES": 5,
+    "PAYMENT_EXPIRY_MINUTES": 30,
+    "SUPPORTED_METHODS": [
+        "upi",
+        "card",
+        "net_banking",
+        "wallet",
+    ],
+    "SUPPORTED_WEBHOOK_EVENTS": [
+        "payment.authorized",
+        "payment.captured",
+        "payment.failed",
+        "order.paid",
+        "refund.created",
+        "refund.processed",
+        "refund.failed",
+    ],
+}
+
+
+# ==========================================================
+# PAYMENT SECURITY CONFIGURATION
+# ==========================================================
+
+PAYMENT_SECURITY = {
+    "VERIFY_PAYMENT_SIGNATURE": True,
+    "VERIFY_WEBHOOK_SIGNATURE": True,
+    "VERIFY_PAYMENT_AMOUNT": True,
+    "VERIFY_PAYMENT_CURRENCY": True,
+    "VERIFY_ORDER_OWNERSHIP": True,
+    "ALLOW_LIVE_PAYMENTS": False,
+    "STORE_SENSITIVE_PAYMENT_DATA": False,
+}
+
+
+# ==========================================================
+# RAZORPAY CONFIGURATION VALIDATION
+# ==========================================================
+
+if RAZORPAY_ENABLED:
+    from django.core.exceptions import ImproperlyConfigured
+
+    if not RAZORPAY_KEY_ID.startswith("rzp_test_"):
+        raise ImproperlyConfigured(
+            "Only Razorpay test-mode keys are supported."
+        )
+
+    if not RAZORPAY_KEY_SECRET:
+        raise ImproperlyConfigured(
+            "Razorpay key secret is required."
+        )
+
+    if not RAZORPAY_WEBHOOK_SECRET:
+        raise ImproperlyConfigured(
+            "Razorpay webhook secret is required."
+        )
