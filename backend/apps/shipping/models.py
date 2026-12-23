@@ -682,3 +682,213 @@ class ShipmentTrackingEvent(BaseModel):
             self.EventType.DELIVERED,
             self.EventType.DELIVERY_FAILED,
         )
+
+class DeliveryAssignment(BaseModel):
+    """Manages delivery partner and agent assignments."""
+
+    class AssignmentStatus(models.TextChoices):
+        ASSIGNED = "assigned", "Assigned"
+        ACCEPTED = "accepted", "Accepted"
+        REJECTED = "rejected", "Rejected"
+        IN_PROGRESS = "in_progress", "In Progress"
+        COMPLETED = "completed", "Completed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    assignment_reference = models.UUIDField(
+        default=uuid.uuid4,
+        unique=True,
+        editable=False,
+    )
+
+    shipment = models.ForeignKey(
+        Shipment,
+        on_delete=models.PROTECT,
+        related_name="delivery_assignments",
+    )
+
+    delivery_partner = models.ForeignKey(
+        DeliveryPartner,
+        on_delete=models.PROTECT,
+        related_name="delivery_assignments",
+    )
+
+    assigned_by = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="created_delivery_assignments",
+    )
+
+    agent_name = models.CharField(
+        max_length=150,
+        blank=True,
+    )
+
+    agent_phone = models.CharField(
+        max_length=16,
+        blank=True,
+        validators=[
+            RegexValidator(
+                regex=r"^\+?[1-9]\d{7,14}$",
+                message="Enter a valid phone number.",
+            )
+        ],
+    )
+
+    vehicle_number = models.CharField(
+        max_length=30,
+        blank=True,
+    )
+
+    external_assignment_id = models.CharField(
+        max_length=150,
+        blank=True,
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=AssignmentStatus.choices,
+        default=AssignmentStatus.ASSIGNED,
+        db_index=True,
+    )
+
+    assigned_at = models.DateTimeField(
+        default=timezone.now,
+    )
+
+    accepted_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    started_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    completed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    cancelled_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    rejection_reason = models.TextField(
+        max_length=1000,
+        blank=True,
+    )
+
+    cancellation_reason = models.TextField(
+        max_length=1000,
+        blank=True,
+    )
+
+    notes = models.TextField(
+        max_length=1000,
+        blank=True,
+    )
+
+    metadata = models.JSONField(
+        default=dict,
+        blank=True,
+    )
+
+    class Meta:
+        db_table = "shipping_delivery_assignments"
+
+        verbose_name = "Delivery Assignment"
+
+        verbose_name_plural = "Delivery Assignments"
+
+        ordering = ["-assigned_at"]
+
+        indexes = [
+            models.Index(
+                fields=["shipment", "status"]
+            ),
+            models.Index(
+                fields=["delivery_partner", "status"]
+            ),
+        ]
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["shipment"],
+                condition=models.Q(
+                    status__in=[
+                        "assigned",
+                        "accepted",
+                        "in_progress",
+                    ]
+                ),
+                name="unique_active_shipment_assignment",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~models.Q(status="completed")
+                    | models.Q(
+                        completed_at__isnull=False
+                    )
+                ),
+                name="assignment_completed_timestamp",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~models.Q(status="cancelled")
+                    | models.Q(
+                        cancelled_at__isnull=False
+                    )
+                ),
+                name="assignment_cancelled_timestamp",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.shipment.tracking_number} - "
+            f"{self.delivery_partner.name}"
+        )
+
+    @property
+    def is_ongoing(self):
+        return (
+            self.is_active
+            and not self.is_deleted
+            and self.status in (
+                self.AssignmentStatus.ASSIGNED,
+                self.AssignmentStatus.ACCEPTED,
+                self.AssignmentStatus.IN_PROGRESS,
+            )
+        )
+
+    @property
+    def is_completed(self):
+        return (
+            self.status
+            == self.AssignmentStatus.COMPLETED
+        )
+
+    @property
+    def can_cancel(self):
+        return self.status in (
+            self.AssignmentStatus.ASSIGNED,
+            self.AssignmentStatus.ACCEPTED,
+        )
+
+    @property
+    def assignment_duration_hours(self):
+        if not self.completed_at:
+            return None
+
+        duration = (
+            self.completed_at - self.assigned_at
+        )
+
+        return round(
+            duration.total_seconds() / 3600,
+            2,
+        )
