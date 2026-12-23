@@ -496,3 +496,189 @@ class Shipment(BaseModel):
             duration.total_seconds() / 3600,
             2,
         )
+
+class ShipmentTrackingEvent(BaseModel):
+    """Maintains the tracking history of a shipment."""
+
+    class EventType(models.TextChoices):
+        CREATED = "created", "Shipment Created"
+        ASSIGNED = "assigned", "Partner Assigned"
+        PACKED = "packed", "Package Packed"
+        PICKED_UP = "picked_up", "Package Picked Up"
+        IN_TRANSIT = "in_transit", "In Transit"
+        ARRIVED_AT_HUB = "arrived_at_hub", "Arrived at Hub"
+        DEPARTED_HUB = "departed_hub", "Departed Hub"
+        OUT_FOR_DELIVERY = (
+            "out_for_delivery",
+            "Out for Delivery",
+        )
+        DELIVERED = "delivered", "Delivered"
+        DELIVERY_FAILED = (
+            "delivery_failed",
+            "Delivery Failed",
+        )
+        DELAYED = "delayed", "Shipment Delayed"
+        CANCELLED = "cancelled", "Cancelled"
+        RETURNED = "returned", "Returned"
+
+    class EventSource(models.TextChoices):
+        SYSTEM = "system", "BharatOne System"
+        ADMIN = "admin", "Administrator"
+        PARTNER = "partner", "Delivery Partner"
+
+    shipment = models.ForeignKey(
+        Shipment,
+        on_delete=models.PROTECT,
+        related_name="tracking_events",
+    )
+
+    event_type = models.CharField(
+        max_length=30,
+        choices=EventType.choices,
+        db_index=True,
+    )
+
+    previous_status = models.CharField(
+        max_length=25,
+        choices=Shipment.ShipmentStatus.choices,
+        blank=True,
+        default="",
+    )
+
+    current_status = models.CharField(
+        max_length=25,
+        choices=Shipment.ShipmentStatus.choices,
+    )
+
+    event_source = models.CharField(
+        max_length=20,
+        choices=EventSource.choices,
+        default=EventSource.SYSTEM,
+    )
+
+    title = models.CharField(
+        max_length=200,
+    )
+
+    description = models.TextField(
+        max_length=1000,
+        blank=True,
+    )
+
+    location = models.CharField(
+        max_length=255,
+        blank=True,
+    )
+
+    city = models.CharField(
+        max_length=100,
+        blank=True,
+    )
+
+    state = models.CharField(
+        max_length=100,
+        blank=True,
+    )
+
+    postal_code = models.CharField(
+        max_length=6,
+        blank=True,
+        validators=[
+            RegexValidator(
+                regex=r"^[1-9][0-9]{5}$",
+                message="Enter a valid Indian PIN code.",
+            )
+        ],
+    )
+
+    event_timestamp = models.DateTimeField(
+        default=timezone.now,
+        db_index=True,
+    )
+
+    recorded_by = models.ForeignKey(
+        "accounts.User",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="shipment_tracking_events",
+    )
+
+    is_customer_visible = models.BooleanField(
+        default=True,
+        db_index=True,
+    )
+
+    external_event_id = models.CharField(
+        max_length=150,
+        blank=True,
+        default="",
+    )
+
+    metadata = models.JSONField(
+        default=dict,
+        blank=True,
+    )
+
+    class Meta:
+        db_table = "shipping_tracking_events"
+
+        verbose_name = "Shipment Tracking Event"
+
+        verbose_name_plural = "Shipment Tracking Events"
+
+        ordering = [
+            "-event_timestamp",
+            "-created_at",
+            "-id",
+        ]
+
+        indexes = [
+            models.Index(
+                fields=["shipment", "event_timestamp"]
+            ),
+            models.Index(
+                fields=["shipment", "event_type"]
+            ),
+        ]
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["shipment", "external_event_id"],
+                condition=~models.Q(external_event_id=""),
+                name="unique_shipment_external_event",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.shipment.tracking_number} - "
+            f"{self.get_event_type_display()}"
+        )
+
+    @property
+    def is_status_changed(self):
+        return (
+            self.previous_status != self.current_status
+        )
+
+    @property
+    def formatted_location(self):
+        parts = [
+            self.location,
+            self.city,
+            self.state,
+            self.postal_code,
+        ]
+
+        return ", ".join(
+            part for part in parts if part
+        )
+
+    @property
+    def is_delivery_event(self):
+        return self.event_type in (
+            self.EventType.OUT_FOR_DELIVERY,
+            self.EventType.DELIVERED,
+            self.EventType.DELIVERY_FAILED,
+        )
