@@ -257,3 +257,63 @@ class CartItem(BaseModel):
             and product.currency == self.cart.currency
             and self.available_quantity >= self.quantity
         )
+
+
+
+class Wishlist(BaseModel):
+    """
+    Represents a customer's personal wishlist.
+
+    Each user can have one wishlist containing
+    multiple saved products.
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="wishlist",
+    )
+
+    name = models.CharField(
+        max_length=100,
+        default="My Wishlist",
+    )
+
+    description = models.TextField(
+        blank=True,
+        default="",
+    )
+
+    class Meta:
+        db_table = "wishlists"
+
+        verbose_name = "Wishlist"
+
+        verbose_name_plural = "Wishlists"
+
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.user.username} - {self.name}"
+
+    @property
+    def total_items(self):
+        """
+        Returns the number of active saved products.
+        """
+
+        return self.items.filter(
+            is_active=True,
+            is_deleted=False,
+        ).count()
+
+    @property
+    def is_empty(self):
+        """
+        Checks whether the wishlist is empty.
+        """
+
+        return not self.items.filter(
+            is_active=True,
+            is_deleted=False,
+        ).exists()
