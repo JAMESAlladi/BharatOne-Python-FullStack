@@ -65,6 +65,7 @@ admin.site.index_title = "Enterprise Management Dashboard"
 
 urlpatterns = [
 
+
      # Accounts Authentication API
     path("api/v1/auth/", include("apps.accounts.urls")),
 
@@ -75,6 +76,8 @@ urlpatterns = [
     path("api/v1/catalog/", include("apps.products.urls")),
 
     path("api/v1/cart/", include("apps.cart.urls")),
+
+    path("api/v1/commerce/", include("apps.orders.urls")),
 
 
     # Home
