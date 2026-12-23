@@ -82,6 +82,8 @@ urlpatterns = [
     # Payment Management API
     path("api/v1/payments/", include("apps.payments.urls")),
 
+    path("api/v1/shipping/", include("apps.shipping.urls")),
+
 
     # Home
     path(
