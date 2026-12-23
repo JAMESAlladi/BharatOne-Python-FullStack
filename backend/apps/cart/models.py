@@ -119,3 +119,141 @@ class Cart(BaseModel):
             is_active=True,
             is_deleted=False,
         ).exists()
+
+class CartItem(BaseModel):
+    """
+    Represents an individual product inside
+    a customer's shopping cart.
+    """
+
+    cart = models.ForeignKey(
+        Cart,
+        on_delete=models.CASCADE,
+        related_name="items",
+    )
+
+    product = models.ForeignKey(
+        "products.Product",
+        on_delete=models.CASCADE,
+        related_name="cart_items",
+    )
+
+    quantity = models.PositiveIntegerField(
+        default=1,
+    )
+
+    class Meta:
+        db_table = "shopping_cart_items"
+
+        verbose_name = "Shopping Cart Item"
+
+        verbose_name_plural = "Shopping Cart Items"
+
+        ordering = ["-created_at"]
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["cart", "product"],
+                name="unique_cart_product",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quantity__gte=1),
+                name="cart_item_quantity_positive",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.product.name} x {self.quantity}"
+
+    @property
+    def unit_price(self):
+        """
+        Returns the current product selling price.
+        """
+
+        return self.product.selling_price
+
+    @property
+    def original_unit_price(self):
+        """
+        Returns the original product price.
+        """
+
+        return self.product.price
+
+    @property
+    def subtotal(self):
+        """
+        Returns the original price multiplied
+        by the selected quantity.
+        """
+
+        return self.original_unit_price * self.quantity
+
+    @property
+    def total_price(self):
+        """
+        Returns the final price after discounts.
+        """
+
+        return self.unit_price * self.quantity
+
+    @property
+    def discount_amount(self):
+        """
+        Returns the total discount for this cart item.
+        """
+
+        return self.subtotal - self.total_price
+
+    @property
+    def available_quantity(self):
+        """
+        Returns the available product inventory.
+        """
+
+        inventory = getattr(
+            self.product,
+            "inventory",
+            None,
+        )
+
+        if inventory is None:
+            return 0
+
+        if not inventory.is_active or inventory.is_deleted:
+            return 0
+
+        return max(
+            inventory.quantity
+            - inventory.reserved_quantity,
+            0,
+        )
+
+    @property
+    def is_available(self):
+        """
+        Checks product visibility, currency
+        and available inventory.
+        """
+
+        product = self.product
+
+        return (
+            product.is_active
+            and not product.is_deleted
+            and product.status == "published"
+            and product.category.is_active
+            and not product.category.is_deleted
+            and product.seller.is_active
+            and product.seller.role == "seller"
+            and (
+                product.brand is None
+                or (
+                    product.brand.is_active
+                    and not product.brand.is_deleted
+                )
+            )
+            and product.currency == self.cart.currency
+            and self.available_quantity >= self.quantity
+        )
