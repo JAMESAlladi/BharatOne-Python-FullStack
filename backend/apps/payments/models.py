@@ -436,3 +436,207 @@ class PaymentAttempt(BaseModel):
                 self.completed_at - self.created_at
             ).total_seconds(),
         )
+
+
+def generate_refund_reference():
+    """Generate a unique internal refund reference."""
+    return f"BOREF-{uuid.uuid4().hex.upper()}"
+
+
+class PaymentRefund(BaseModel):
+    """Manages full and partial payment refunds."""
+
+    class RefundType(models.TextChoices):
+        FULL = "full", "Full Refund"
+        PARTIAL = "partial", "Partial Refund"
+
+    class RefundStatus(models.TextChoices):
+        REQUESTED = "requested", "Requested"
+        PROCESSING = "processing", "Processing"
+        PROCESSED = "processed", "Processed"
+        FAILED = "failed", "Failed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    refund_reference = models.CharField(
+        max_length=50,
+        unique=True,
+        default=generate_refund_reference,
+        editable=False,
+    )
+
+    payment = models.ForeignKey(
+        PaymentTransaction,
+        on_delete=models.PROTECT,
+        related_name="refunds",
+    )
+
+    requested_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="requested_payment_refunds",
+    )
+
+    processed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="processed_payment_refunds",
+    )
+
+    refund_type = models.CharField(
+        max_length=20,
+        choices=RefundType.choices,
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=RefundStatus.choices,
+        default=RefundStatus.REQUESTED,
+        db_index=True,
+    )
+
+    amount = models.DecimalField(
+        max_digits=16,
+        decimal_places=2,
+        validators=[
+            MinValueValidator(Decimal("0.01"))
+        ],
+    )
+
+    currency = models.CharField(
+        max_length=3,
+        default="INR",
+        choices=[("INR", "Indian Rupee")],
+    )
+
+    reason = models.TextField(
+        max_length=1000,
+    )
+
+    gateway_refund_id = models.CharField(
+        max_length=150,
+        unique=True,
+        null=True,
+        blank=True,
+    )
+
+    idempotency_key = models.UUIDField(
+        default=uuid.uuid4,
+        editable=False,
+    )
+
+    failure_code = models.CharField(
+        max_length=100,
+        blank=True,
+    )
+
+    failure_reason = models.CharField(
+        max_length=500,
+        blank=True,
+    )
+
+    processed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    failed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    cancelled_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    metadata = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Sanitized refund metadata only.",
+    )
+
+    class Meta:
+        db_table = "payment_refunds"
+
+        ordering = ["-created_at"]
+
+        verbose_name = "Payment Refund"
+
+        verbose_name_plural = "Payment Refunds"
+
+        indexes = [
+            models.Index(
+                fields=["payment", "status"]
+            ),
+            models.Index(
+                fields=["status", "created_at"]
+            ),
+        ]
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["payment", "idempotency_key"],
+                name="unique_payment_refund_idempotency",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0),
+                name="payment_refund_amount_positive",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.refund_reference} - "
+            f"{self.status}"
+        )
+
+    @property
+    def amount_in_paise(self):
+        """Convert the refund amount into paise."""
+        return int(self.amount * Decimal("100"))
+
+    @property
+    def is_processed(self):
+        """Check whether the refund was processed."""
+        return self.status == self.RefundStatus.PROCESSED
+
+    @property
+    def is_pending(self):
+        """Check whether the refund is incomplete."""
+        return self.status in (
+            self.RefundStatus.REQUESTED,
+            self.RefundStatus.PROCESSING,
+        )
+
+    @property
+    def is_failed(self):
+        return self.status == self.RefundStatus.FAILED
+
+    @property
+    def is_full_refund(self):
+        return self.refund_type == self.RefundType.FULL
+
+    @property
+    def is_partial_refund(self):
+        return self.refund_type == self.RefundType.PARTIAL
+
+    @property
+    def can_cancel(self):
+        return self.status == self.RefundStatus.REQUESTED
+
+    @property
+    def processing_duration_seconds(self):
+        """Calculate refund processing duration."""
+        if not self.processed_at:
+            return None
+
+        return max(
+            0,
+            (
+                self.processed_at - self.created_at
+            ).total_seconds(),
+        )
