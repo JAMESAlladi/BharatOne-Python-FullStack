@@ -10,6 +10,8 @@ from django.core.exceptions import ValidationError
 from apps.orders.models import Order, InventoryReservation
 from apps.payments.models import PaymentTransaction
 
+from .models import IntegrationEvent
+
 from .validators import (
     validate_administrator,
     validate_order,
@@ -87,9 +89,54 @@ class PaymentReconciliationService:
                 "refunded",
                 "partially_refunded",
             }:
-                issues.append(
-                    "PAYMENT_EVIDENCE_REQUIRES_REVIEW"
-                )
+                cod_evidence = False
+
+                if (
+                    order.payment_method == "cod"
+                    and order.payment_status == "paid"
+                    and order.status == "delivered"
+                ):
+                    events = IntegrationEvent.objects.filter(
+                        order=order,
+                        event_type="cod_payment_collected",
+                        status="completed",
+                        is_active=True,
+                        is_deleted=False,
+                    )
+
+                    for event in events:
+                        result = event.result
+
+                        if not isinstance(result, dict):
+                            continue
+
+                        try:
+                            amount = validate_amount(
+                                result.get("collected_amount"),
+                                allow_zero=False,
+                            )
+                        except ValidationError:
+                            continue
+
+                        if (
+                            result.get("simulation") is True
+                            and result.get("order_id") == str(order.id)
+                            and result.get("payment_method") == "cod"
+                            and result.get("payment_status") == "paid"
+                            and result.get("currency") == order.currency
+                            and amount == order_amount
+                        ):
+                            cod_evidence = True
+                            break
+
+                if cod_evidence:
+                    observations.append(
+                        "SIMULATED_COD_COLLECTION_RECORDED"
+                    )
+                else:
+                    issues.append(
+                        "PAYMENT_EVIDENCE_REQUIRES_REVIEW"
+                    )
 
         else:
             payment_amount = validate_amount(
