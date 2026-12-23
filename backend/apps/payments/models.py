@@ -1,0 +1,268 @@
+"""
+Database models for the BharatOne Payment Management System.
+"""
+
+import uuid
+from decimal import Decimal
+
+from django.conf import settings
+from django.core.validators import MinValueValidator
+from django.db import models
+
+from apps.core.models import BaseModel
+
+
+def generate_payment_reference():
+    """Generate a unique internal payment reference."""
+    return f"BOPAY-{uuid.uuid4().hex.upper()}"
+
+
+class PaymentTransaction(BaseModel):
+    """Stores payment transactions associated with customer orders."""
+
+    class Gateway(models.TextChoices):
+        RAZORPAY = "razorpay", "Razorpay"
+
+    class PaymentMethod(models.TextChoices):
+        UPI = "upi", "UPI"
+        CARD = "card", "Card"
+        NET_BANKING = "net_banking", "Net Banking"
+        WALLET = "wallet", "Wallet"
+
+    class PaymentStatus(models.TextChoices):
+        CREATED = "created", "Created"
+        PENDING = "pending", "Pending"
+        AUTHORIZED = "authorized", "Authorized"
+        CAPTURED = "captured", "Captured"
+        FAILED = "failed", "Failed"
+        CANCELLED = "cancelled", "Cancelled"
+        REFUNDED = "refunded", "Refunded"
+        PARTIALLY_REFUNDED = (
+            "partially_refunded",
+            "Partially Refunded",
+        )
+
+    payment_reference = models.CharField(
+        max_length=50,
+        unique=True,
+        default=generate_payment_reference,
+        editable=False,
+    )
+
+    order = models.ForeignKey(
+        "orders.Order",
+        on_delete=models.PROTECT,
+        related_name="payment_transactions",
+    )
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="payment_transactions",
+    )
+
+    gateway = models.CharField(
+        max_length=30,
+        choices=Gateway.choices,
+        default=Gateway.RAZORPAY,
+    )
+
+    payment_method = models.CharField(
+        max_length=30,
+        choices=PaymentMethod.choices,
+        blank=True,
+        default="",
+    )
+
+    status = models.CharField(
+        max_length=30,
+        choices=PaymentStatus.choices,
+        default=PaymentStatus.CREATED,
+        db_index=True,
+    )
+
+    currency = models.CharField(
+        max_length=3,
+        default="INR",
+        choices=[("INR", "Indian Rupee")],
+    )
+
+    amount = models.DecimalField(
+        max_digits=16,
+        decimal_places=2,
+        validators=[
+            MinValueValidator(Decimal("0.01"))
+        ],
+    )
+
+    refunded_amount = models.DecimalField(
+        max_digits=16,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[
+            MinValueValidator(Decimal("0.00"))
+        ],
+    )
+
+    gateway_order_id = models.CharField(
+        max_length=150,
+        unique=True,
+        null=True,
+        blank=True,
+    )
+
+    gateway_payment_id = models.CharField(
+        max_length=150,
+        unique=True,
+        null=True,
+        blank=True,
+    )
+
+    idempotency_key = models.UUIDField(
+        default=uuid.uuid4,
+        editable=False,
+    )
+
+    signature_verified = models.BooleanField(
+        default=False,
+    )
+
+    is_test_mode = models.BooleanField(
+        default=True,
+    )
+
+    failure_code = models.CharField(
+        max_length=100,
+        blank=True,
+    )
+
+    failure_reason = models.CharField(
+        max_length=500,
+        blank=True,
+    )
+
+    authorized_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    captured_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    failed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    refunded_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    metadata = models.JSONField(
+        default=dict,
+        blank=True,
+    )
+
+    class Meta:
+        db_table = "payment_transactions"
+
+        ordering = ["-created_at"]
+
+        verbose_name = "Payment Transaction"
+
+        verbose_name_plural = "Payment Transactions"
+
+        indexes = [
+            models.Index(
+                fields=["user", "status"]
+            ),
+            models.Index(
+                fields=["order", "status"]
+            ),
+            models.Index(
+                fields=["status", "created_at"]
+            ),
+        ]
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "idempotency_key"],
+                name="unique_user_payment_idempotency",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0),
+                name="payment_amount_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    refunded_amount__gte=0
+                ),
+                name="payment_refund_nonnegative",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    refunded_amount__lte=models.F("amount")
+                ),
+                name="payment_refund_within_amount",
+            ),
+            models.UniqueConstraint(
+                fields=["order"],
+                condition=models.Q(
+                    status__in=[
+                        "captured",
+                        "partially_refunded",
+                        "refunded",
+                    ]
+                ),
+                name="unique_successful_payment_per_order",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.payment_reference} - "
+            f"{self.status}"
+        )
+
+    @property
+    def amount_in_paise(self):
+        """Convert INR amount into integer paise."""
+        return int(self.amount * Decimal("100"))
+
+    @property
+    def is_successful(self):
+        """Check whether payment has been captured."""
+        return self.status in (
+            self.PaymentStatus.CAPTURED,
+            self.PaymentStatus.PARTIALLY_REFUNDED,
+            self.PaymentStatus.REFUNDED,
+        )
+
+    @property
+    def is_failed(self):
+        return self.status == self.PaymentStatus.FAILED
+
+    @property
+    def refundable_amount(self):
+        """Return the remaining refundable amount."""
+        if self.status not in (
+            self.PaymentStatus.CAPTURED,
+            self.PaymentStatus.PARTIALLY_REFUNDED,
+        ):
+            return Decimal("0.00")
+
+        return max(
+            Decimal("0.00"),
+            self.amount - self.refunded_amount,
+        )
+
+    @property
+    def is_fully_refunded(self):
+        return self.refunded_amount == self.amount
+
+    @property
+    def can_refund(self):
+        return self.refundable_amount > Decimal("0.00")
