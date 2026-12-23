@@ -273,13 +273,14 @@ class ShippingAddressServiceTests(OrderServiceTestCase):
         self.assertTrue(address.is_default)
 
     def test_create_address_snapshot(self):
-
         snapshot = (
             ShippingAddressService.create_address_snapshot(
-                self.address
-            )
-        )
-
+                self.customer,
+                self.address,
+    )
+)
+        
+        
         self.assertEqual(snapshot["city"], "Hyderabad")
         self.assertEqual(snapshot["country"], "IN")
 
