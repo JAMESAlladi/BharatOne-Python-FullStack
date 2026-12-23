@@ -395,3 +395,222 @@ class Order(BaseModel):
             + self.tax_amount
             + self.shipping_charge
         )
+
+
+class OrderItem(BaseModel):
+    """
+    Represents an individual product purchased
+    as part of a customer order.
+    """
+
+    order = models.ForeignKey(
+        Order,
+        on_delete=models.PROTECT,
+        related_name="items",
+    )
+
+    product = models.ForeignKey(
+        "products.Product",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="order_items",
+    )
+
+    seller = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="sold_order_items",
+    )
+
+    product_name = models.CharField(max_length=255)
+
+    product_slug = models.CharField(max_length=255)
+
+    product_sku = models.CharField(max_length=100)
+
+    product_snapshot = models.JSONField(
+        default=dict,
+        blank=True,
+    )
+
+    quantity = models.PositiveIntegerField(
+        default=1,
+        validators=[MinValueValidator(1)],
+    )
+
+    original_unit_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[
+            MinValueValidator(Decimal("0.01"))
+        ],
+    )
+
+    unit_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        validators=[
+            MinValueValidator(Decimal("0.01"))
+        ],
+    )
+
+    subtotal = models.DecimalField(
+        max_digits=16,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+
+    discount_amount = models.DecimalField(
+        max_digits=16,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+
+    total_amount = models.DecimalField(
+        max_digits=16,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+
+    class Meta:
+        db_table = "order_items"
+
+        verbose_name = "Order Item"
+
+        verbose_name_plural = "Order Items"
+
+        ordering = ["created_at"]
+
+        indexes = [
+            models.Index(
+                fields=["order", "seller"],
+                name="order_item_seller_idx",
+            ),
+        ]
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order", "product_sku"],
+                name="unique_order_product_sku",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quantity__gte=1),
+                name="order_item_quantity_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    quantity__lte=100
+                ),
+                name="order_item_quantity_limit",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    original_unit_price__gt=0
+                ),
+                name="order_item_original_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(unit_price__gt=0),
+                name="order_item_price_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    unit_price__lte=models.F(
+                        "original_unit_price"
+                    )
+                ),
+                name="order_item_valid_sale_price",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    subtotal=(
+                        models.F("original_unit_price")
+                        * models.F("quantity")
+                    )
+                ),
+                name="order_item_valid_subtotal",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    total_amount=(
+                        models.F("unit_price")
+                        * models.F("quantity")
+                    )
+                ),
+                name="order_item_valid_total",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    discount_amount=(
+                        models.F("subtotal")
+                        - models.F("total_amount")
+                    )
+                ),
+                name="order_item_valid_discount",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.product_name} "
+            f"x {self.quantity}"
+        )
+
+    @property
+    def discount_percentage(self):
+        """
+        Calculate the purchase discount percentage.
+        """
+
+        if self.original_unit_price <= 0:
+            return Decimal("0.00")
+
+        percentage = (
+            (
+                self.original_unit_price
+                - self.unit_price
+            )
+            / self.original_unit_price
+        ) * Decimal("100")
+
+        return percentage.quantize(
+            Decimal("0.01")
+        )
+
+    def calculate_amounts(self):
+        """
+        Calculate purchase amounts using stored prices.
+        """
+
+        self.subtotal = (
+            self.original_unit_price * self.quantity
+        )
+
+        self.total_amount = (
+            self.unit_price * self.quantity
+        )
+
+        self.discount_amount = (
+            self.subtotal - self.total_amount
+        )
+
+        return self.total_amount
+
+    def save(self, *args, **kwargs):
+        """
+        Calculate pricing before saving the order item.
+        """
+
+        self.calculate_amounts()
+
+        if kwargs.get("update_fields") is not None:
+            kwargs["update_fields"] = set(
+                kwargs["update_fields"]
+            ) | {
+                "subtotal",
+                "total_amount",
+                "discount_amount",
+            }
+
+        super().save(*args, **kwargs)
