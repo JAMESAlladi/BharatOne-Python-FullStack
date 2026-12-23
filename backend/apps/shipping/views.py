@@ -8,10 +8,18 @@ from django.core.exceptions import (
 
 from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
-from rest_framework.permissions import (
-    BasePermission,
-    IsAuthenticated,
+
+from rest_framework.permissions import IsAuthenticated
+
+from .permissions import (
+    IsShippingCustomer,
+    IsShippingAdministrator,
+    IsShipmentOwner,
+    ShippingQuoteThrottle,
+    ShippingTrackingThrottle,
+    ShippingAdminThrottle,
 )
+
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -47,33 +55,6 @@ from .serializers import (
 # ==================================================
 
 
-class IsShippingCustomer(BasePermission):
-    """Allow active authenticated customers."""
-
-    def has_permission(self, request, view):
-
-        user = request.user
-
-        return bool(
-            user.is_authenticated
-            and user.is_active
-            and user.role == "customer"
-        )
-
-
-class IsShippingAdministrator(BasePermission):
-    """Allow active superusers only."""
-
-    def has_permission(self, request, view):
-
-        user = request.user
-
-        return bool(
-            user.is_authenticated
-            and user.is_active
-            and user.is_superuser
-        )
-
 
 # ==================================================
 # Exception handling
@@ -97,7 +78,6 @@ class ShippingExceptionMixin:
 
         return super().handle_exception(exc)
 
-
 class CustomerShippingAPIView(
     ShippingExceptionMixin,
     APIView,
@@ -109,6 +89,9 @@ class CustomerShippingAPIView(
         IsShippingCustomer,
     ]
 
+    throttle_classes = [
+        ShippingTrackingThrottle,
+    ]
 
 class AdminShippingAPIView(
     ShippingExceptionMixin,
@@ -121,6 +104,11 @@ class AdminShippingAPIView(
         IsShippingAdministrator,
     ]
 
+    throttle_classes = [
+        ShippingAdminThrottle,
+    ]
+
+
 
 # ==================================================
 # Shipping partners and zones
@@ -132,6 +120,10 @@ class DeliveryPartnerListAPIView(
     generics.ListAPIView,
 ):
     """List available delivery partners."""
+
+    throttle_classes = [
+        ShippingTrackingThrottle,
+    ]
 
     permission_classes = [
         IsAuthenticated,
@@ -154,6 +146,10 @@ class ShippingZoneListAPIView(
     generics.ListAPIView,
 ):
     """List active shipping zones."""
+
+    throttle_classes = [
+        ShippingTrackingThrottle,
+    ]
 
     permission_classes = [
         IsAuthenticated,
@@ -178,6 +174,10 @@ class ShippingZoneListAPIView(
 class ShippingQuoteAPIView(CustomerShippingAPIView):
     """Calculate a shipping quote."""
 
+    throttle_classes = [
+        ShippingQuoteThrottle,
+    ]
+
     def post(self, request):
 
         serializer = ShippingQuoteRequestSerializer(
@@ -200,6 +200,10 @@ class ShippingServiceabilityAPIView(
     CustomerShippingAPIView
 ):
     """Check postal code serviceability."""
+
+    throttle_classes = [
+        ShippingQuoteThrottle,
+    ]
 
     def post(self, request):
 
@@ -230,6 +234,10 @@ class CustomerShipmentListAPIView(
 ):
     """List shipments owned by the customer."""
 
+    throttle_classes = [
+        ShippingTrackingThrottle,
+    ]
+
     permission_classes = [
         IsAuthenticated,
         IsShippingCustomer,
@@ -243,11 +251,16 @@ class CustomerShipmentListAPIView(
             self.request.user
         )
 
-
 class CustomerShipmentDetailAPIView(
     CustomerShippingAPIView
 ):
     """Retrieve an owned shipment."""
+
+    permission_classes = [
+        IsAuthenticated,
+        IsShippingCustomer,
+        IsShipmentOwner,
+    ]
 
     def get(self, request, shipment_id):
 
@@ -256,7 +269,14 @@ class CustomerShipmentDetailAPIView(
             shipment_id,
         )
 
-        serializer = ShipmentDetailSerializer(shipment)
+        self.check_object_permissions(
+            request,
+            shipment,
+        )
+
+        serializer = ShipmentDetailSerializer(
+            shipment
+        )
 
         return Response(serializer.data)
 
@@ -372,6 +392,10 @@ class AdminShipmentListAPIView(
 ):
     """List shipments for administrators."""
 
+    throttle_classes = [
+        ShippingAdminThrottle,
+    ]
+
     permission_classes = [
         IsAuthenticated,
         IsShippingAdministrator,
@@ -465,6 +489,10 @@ class AdminAssignmentListAPIView(
     generics.ListAPIView,
 ):
     """List delivery assignments for a shipment."""
+
+    throttle_classes = [
+        ShippingAdminThrottle,
+    ]
 
     permission_classes = [
         IsAuthenticated,
@@ -601,6 +629,10 @@ class AdminDelayedShipmentListAPIView(
     generics.ListAPIView,
 ):
     """List overdue shipments."""
+
+    throttle_classes = [
+        ShippingAdminThrottle,
+    ]
 
     permission_classes = [
         IsAuthenticated,
