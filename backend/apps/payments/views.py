@@ -57,29 +57,6 @@ from .serializers import (
     PaymentWebhookEventSerializer,
     WebhookResponseSerializer,
 )
-
-class CustomerPaymentAPIView(PaymentServiceAPIView):
-    """Authenticated customer payment API."""
-
-    permission_classes = [
-        IsAuthenticated,
-        IsPaymentCustomer,
-        IsTestModePayment,
-    ]
-
-    throttle_classes = [PaymentThrottle]
-
-class AdministratorPaymentAPIView(PaymentServiceAPIView):
-    """Administrator-only payment API."""
-
-    permission_classes = [
-        IsAuthenticated,
-        IsPaymentAdministrator,
-        IsTestModePayment,
-    ]
-
-    throttle_classes = [PaymentThrottle]
-    
 class PaymentThrottle(UserRateThrottle):
     """Limit customer payment requests."""
 
@@ -143,6 +120,7 @@ class CustomerPaymentAPIView(PaymentServiceAPIView):
     permission_classes = [
         IsAuthenticated,
         IsPaymentCustomer,
+        IsTestModePayment,
     ]
 
     throttle_classes = [PaymentThrottle]
@@ -154,6 +132,7 @@ class AdministratorPaymentAPIView(PaymentServiceAPIView):
     permission_classes = [
         IsAuthenticated,
         IsPaymentAdministrator,
+        IsTestModePayment,
     ]
 
     throttle_classes = [PaymentThrottle]
