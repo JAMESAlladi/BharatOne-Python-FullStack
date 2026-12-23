@@ -74,6 +74,8 @@ urlpatterns = [
     # E-commerce Catalog API
     path("api/v1/catalog/", include("apps.products.urls")),
 
+    path("api/v1/cart/", include("apps.cart.urls")),
+
 
     # Home
     path(
