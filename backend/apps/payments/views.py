@@ -599,13 +599,7 @@ class RazorpayWebhookView(APIView):
 
     authentication_classes = []
 
-    permission_classes = [
-        IsAuthenticated,
-        IsPaymentAdministrator,
-        IsTestModePayment,
-        CanManageRefund,
-        IsPaymentGatewayEnabled,
-    ]
+    permission_classes = [AllowAny]
 
    
 

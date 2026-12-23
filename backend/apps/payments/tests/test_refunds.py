@@ -519,7 +519,13 @@ class PaymentRefundServiceTests(TestCase):
     # MOCKED REFUND PROCESSING
     # ==========================================
 
-    @patch("apps.payments.refunds.RazorpayGateway")
+    @patch(
+        "apps.payments.refunds.RazorpayGateway",
+        **{
+            "validate_identifier.side_effect":
+                lambda identifier, prefix: identifier,
+        },
+    )
     def test_process_partial_refund(self, mock_gateway):
 
         refund = self.request_refund("1500.00")
@@ -556,7 +562,13 @@ class PaymentRefundServiceTests(TestCase):
             PaymentTransaction.PaymentStatus.PARTIALLY_REFUNDED,
         )
 
-    @patch("apps.payments.refunds.RazorpayGateway")
+    @patch(
+        "apps.payments.refunds.RazorpayGateway",
+        **{
+            "validate_identifier.side_effect":
+                lambda identifier, prefix: identifier,
+        },
+    )
     def test_process_full_refund(self, mock_gateway):
 
         refund = self.request_refund("5000.00")
@@ -586,7 +598,13 @@ class PaymentRefundServiceTests(TestCase):
             self.payment.amount,
         )
 
-    @patch("apps.payments.refunds.RazorpayGateway")
+    @patch(
+        "apps.payments.refunds.RazorpayGateway",
+        **{
+            "validate_identifier.side_effect":
+                lambda identifier, prefix: identifier,
+        },
+    )
     def test_pending_gateway_refund(self, mock_gateway):
 
         refund = self.request_refund()
@@ -621,7 +639,13 @@ class PaymentRefundServiceTests(TestCase):
             Decimal("0.00"),
         )
 
-    @patch("apps.payments.refunds.RazorpayGateway")
+    @patch(
+        "apps.payments.refunds.RazorpayGateway",
+        **{
+            "validate_identifier.side_effect":
+                lambda identifier, prefix: identifier,
+        },
+    )
     def test_failed_gateway_refund(self, mock_gateway):
 
         refund = self.request_refund()
@@ -656,7 +680,13 @@ class PaymentRefundServiceTests(TestCase):
             Decimal("0.00"),
         )
 
-    @patch("apps.payments.refunds.RazorpayGateway")
+    @patch(
+        "apps.payments.refunds.RazorpayGateway",
+        **{
+            "validate_identifier.side_effect":
+                lambda identifier, prefix: identifier,
+        },
+    )
     def test_gateway_timeout_does_not_retry(
         self,
         mock_gateway,
@@ -672,7 +702,10 @@ class PaymentRefundServiceTests(TestCase):
             GatewayRequestError("Simulated timeout")
         )
 
-        with self.assertRaises(PaymentGatewayError):
+        with self.assertRaisesMessage(
+            ValidationError,
+            "Refund could not be confirmed. Reconcile before retrying.",
+        ):
 
             RefundService.process_refund(
                 self.administrator,
@@ -729,7 +762,13 @@ class PaymentRefundServiceTests(TestCase):
             Decimal("1500.00"),
         )
 
-    @patch("apps.payments.refunds.RazorpayGateway")
+    @patch(
+        "apps.payments.refunds.RazorpayGateway",
+        **{
+            "validate_identifier.side_effect":
+                lambda identifier, prefix: identifier,
+        },
+    )
     def test_refresh_pending_refund(self, mock_gateway):
 
         refund = self.request_refund()

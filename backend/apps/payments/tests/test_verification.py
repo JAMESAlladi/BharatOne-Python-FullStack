@@ -466,7 +466,10 @@ class PaymentVerificationTests(TestCase):
             GatewayRequestError("Simulated timeout")
         )
 
-        with self.assertRaises(GatewayRequestError):
+        with self.assertRaisesMessage(
+            ValidationError,
+            "Unable to verify payment with gateway.",
+        ):
 
             PaymentVerificationService.fetch_verified_payment(
                 self.payment,

@@ -396,6 +396,12 @@ class PaymentServiceTests(TestCase):
             mock_gateway.return_value.__enter__.return_value
         )
 
+        from apps.payments.gateway import RazorpayGateway
+
+        gateway.validate_identifier.side_effect = (
+            RazorpayGateway.validate_identifier
+        )
+
         gateway.create_order.return_value = {
             "id": "order_Test123",
             "amount": 500000,
@@ -456,7 +462,10 @@ class PaymentServiceTests(TestCase):
             GatewayRequestError("Simulated timeout")
         )
 
-        with self.assertRaises(GatewayRequestError):
+        with self.assertRaisesMessage(
+            ValidationError,
+            "Gateway order creation could not be confirmed. Reconcile before retrying.",
+        ):
 
             PaymentService.create_gateway_order(
                 self.customer,
