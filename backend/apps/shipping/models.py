@@ -1,6 +1,10 @@
 """
 Database models for BharatOne Shipping Management.
 """
+import uuid
+
+from django.utils import timezone
+
 from decimal import Decimal
 
 from django.core.validators import (
@@ -231,4 +235,264 @@ class ShippingZone(BaseModel):
     def matches_postal_code(self, postal_code):
         return str(postal_code).startswith(
             self.postal_code_prefix
+        )
+
+def generate_tracking_number():
+    """Generate a unique BharatOne tracking number."""
+
+    return f"BOSHIP-{uuid.uuid4().hex.upper()}"
+
+
+class Shipment(BaseModel):
+    """Represents an order shipment."""
+
+    class ShippingType(models.TextChoices):
+        STANDARD = "standard", "Standard Delivery"
+        EXPRESS = "express", "Express Delivery"
+        SAME_DAY = "same_day", "Same-Day Delivery"
+
+    class ShipmentStatus(models.TextChoices):
+        PENDING = "pending", "Pending"
+        ASSIGNED = "assigned", "Assigned"
+        PACKED = "packed", "Packed"
+        PICKED_UP = "picked_up", "Picked Up"
+        IN_TRANSIT = "in_transit", "In Transit"
+        OUT_FOR_DELIVERY = (
+            "out_for_delivery",
+            "Out for Delivery",
+        )
+        DELIVERED = "delivered", "Delivered"
+        FAILED = "failed", "Delivery Failed"
+        CANCELLED = "cancelled", "Cancelled"
+        RETURNED = "returned", "Returned"
+
+    tracking_number = models.CharField(
+        max_length=50,
+        unique=True,
+        default=generate_tracking_number,
+        editable=False,
+    )
+
+    order = models.OneToOneField(
+        "orders.Order",
+        on_delete=models.PROTECT,
+        related_name="shipment",
+    )
+
+    delivery_partner = models.ForeignKey(
+        DeliveryPartner,
+        on_delete=models.PROTECT,
+        related_name="shipments",
+        null=True,
+        blank=True,
+    )
+
+    shipping_zone = models.ForeignKey(
+        ShippingZone,
+        on_delete=models.PROTECT,
+        related_name="shipments",
+    )
+
+    shipping_type = models.CharField(
+        max_length=20,
+        choices=ShippingType.choices,
+        default=ShippingType.STANDARD,
+    )
+
+    status = models.CharField(
+        max_length=25,
+        choices=ShipmentStatus.choices,
+        default=ShipmentStatus.PENDING,
+        db_index=True,
+    )
+
+    shipping_charge = models.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        validators=[
+            MinValueValidator(Decimal("0.00"))
+        ],
+    )
+
+    currency = models.CharField(
+        max_length=3,
+        default="INR",
+        choices=[("INR", "Indian Rupee")],
+    )
+
+    shipping_address_snapshot = models.JSONField(
+        default=dict,
+    )
+
+    external_tracking_number = models.CharField(
+        max_length=150,
+        blank=True,
+    )
+
+    estimated_delivery_date = models.DateField(
+        null=True,
+        blank=True,
+    )
+
+    assigned_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    packed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    picked_up_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    shipped_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    out_for_delivery_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    delivered_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    cancelled_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    returned_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    delivery_attempts = models.PositiveIntegerField(
+        default=0,
+    )
+
+    failure_reason = models.TextField(
+        max_length=1000,
+        blank=True,
+    )
+
+    delivery_instructions = models.TextField(
+        max_length=1000,
+        blank=True,
+    )
+
+    metadata = models.JSONField(
+        default=dict,
+        blank=True,
+    )
+
+    class Meta:
+        db_table = "shipping_shipments"
+
+        verbose_name = "Shipment"
+
+        verbose_name_plural = "Shipments"
+
+        ordering = ["-created_at"]
+
+        indexes = [
+            models.Index(
+                fields=["status", "created_at"]
+            ),
+            models.Index(
+                fields=["delivery_partner", "status"]
+            ),
+            models.Index(
+                fields=["estimated_delivery_date"]
+            ),
+        ]
+
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(
+                    shipping_charge__gte=0
+                ),
+                name="shipment_nonnegative_charge",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~models.Q(status="delivered")
+                    | models.Q(
+                        delivered_at__isnull=False
+                    )
+                ),
+                name="shipment_delivered_timestamp",
+            ),
+        ]
+
+    def __str__(self):
+        return self.tracking_number
+
+    @property
+    def is_delivered(self):
+        return (
+            self.status
+            == self.ShipmentStatus.DELIVERED
+        )
+
+    @property
+    def is_cancelled(self):
+        return (
+            self.status
+            == self.ShipmentStatus.CANCELLED
+        )
+
+    @property
+    def is_in_transit(self):
+        return self.status in (
+            self.ShipmentStatus.PICKED_UP,
+            self.ShipmentStatus.IN_TRANSIT,
+            self.ShipmentStatus.OUT_FOR_DELIVERY,
+        )
+
+    @property
+    def can_cancel(self):
+        return self.status in (
+            self.ShipmentStatus.PENDING,
+            self.ShipmentStatus.ASSIGNED,
+            self.ShipmentStatus.PACKED,
+        )
+
+    @property
+    def is_delayed(self):
+        if not self.estimated_delivery_date:
+            return False
+
+        if self.status in (
+            self.ShipmentStatus.DELIVERED,
+            self.ShipmentStatus.CANCELLED,
+            self.ShipmentStatus.RETURNED,
+        ):
+            return False
+
+        return (
+            timezone.localdate()
+            > self.estimated_delivery_date
+        )
+
+    @property
+    def delivery_duration_hours(self):
+        if not self.picked_up_at or not self.delivered_at:
+            return None
+
+        duration = (
+            self.delivered_at - self.picked_up_at
+        )
+
+        return round(
+            duration.total_seconds() / 3600,
+            2,
         )
