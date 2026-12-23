@@ -331,6 +331,8 @@ class OrderSerializerTestCase(TestCase):
 
     @classmethod
     def setUpTestData(cls):
+        from apps.orders.tests.shipping_fixtures import create_test_shipping_zones
+        create_test_shipping_zones()
 
         cls.customer = User.objects.create_user(
             username="serializer_customer",

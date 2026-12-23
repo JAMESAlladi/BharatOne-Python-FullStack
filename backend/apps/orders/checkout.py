@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from apps.cart.models import Cart
 from apps.products.models import Product
+from apps.integrations.shipping import ShippingIntegrationService
 
 from .models import Order, OrderItem
 
@@ -36,12 +37,22 @@ class CheckoutService:
     """
 
     @staticmethod
-    def calculate_shipping_charge(subtotal):
+    def calculate_shipping_charge(
+        subtotal,
+        shipping_address_snapshot,
+        payment_method="cod",
+    ):
         """
-        Temporary development shipping policy.
+        Calculate standard shipping using the
+        customer's validated shipping address.
         """
 
-        return Decimal("0.00")
+        return ShippingIntegrationService.calculate_checkout_shipping(
+            shipping_address_snapshot=shipping_address_snapshot,
+            subtotal=subtotal,
+            payment_method=payment_method,
+            shipping_type="standard",
+        )
 
     @staticmethod
     def calculate_tax_amount(subtotal):
@@ -72,7 +83,11 @@ class CheckoutService:
         }
 
     @staticmethod
-    def calculate_order_amounts(items):
+    def calculate_order_amounts(
+        items,
+        shipping_address_snapshot,
+        payment_method="cod",
+    ):
 
         subtotal = Decimal("0.00")
         discount_amount = Decimal("0.00")
@@ -103,7 +118,9 @@ class CheckoutService:
 
         shipping_charge = (
             CheckoutService.calculate_shipping_charge(
-                discounted_subtotal
+                subtotal=discounted_subtotal,
+                shipping_address_snapshot=shipping_address_snapshot,
+                payment_method=payment_method,
             )
         )
 
@@ -230,16 +247,18 @@ class CheckoutService:
 
         items = checkout_data["items"]
 
-        amounts = (
-            CheckoutService.calculate_order_amounts(
-                items
-            )
-        )
-
         address_snapshot = (
             ShippingAddressService.create_address_snapshot(
                 user,
                 shipping_address,
+            )
+        )
+
+        amounts = (
+            CheckoutService.calculate_order_amounts(
+                items=items,
+                shipping_address_snapshot=address_snapshot,
+                payment_method=payment_method,
             )
         )
 
