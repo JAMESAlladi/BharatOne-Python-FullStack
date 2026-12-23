@@ -266,3 +266,173 @@ class PaymentTransaction(BaseModel):
     @property
     def can_refund(self):
         return self.refundable_amount > Decimal("0.00")
+
+
+class PaymentAttempt(BaseModel):
+    """Tracks individual payment attempts and retries."""
+
+    class AttemptStatus(models.TextChoices):
+        INITIATED = "initiated", "Initiated"
+        PENDING = "pending", "Pending"
+        AUTHORIZED = "authorized", "Authorized"
+        SUCCESS = "success", "Success"
+        FAILED = "failed", "Failed"
+        CANCELLED = "cancelled", "Cancelled"
+
+    payment = models.ForeignKey(
+        PaymentTransaction,
+        on_delete=models.PROTECT,
+        related_name="attempts",
+    )
+
+    attempt_number = models.PositiveIntegerField(
+        default=1,
+        validators=[MinValueValidator(1)],
+    )
+
+    attempt_reference = models.UUIDField(
+        default=uuid.uuid4,
+        unique=True,
+        editable=False,
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=AttemptStatus.choices,
+        default=AttemptStatus.INITIATED,
+        db_index=True,
+    )
+
+    payment_method = models.CharField(
+        max_length=30,
+        choices=PaymentTransaction.PaymentMethod.choices,
+        blank=True,
+        default="",
+    )
+
+    amount = models.DecimalField(
+        max_digits=16,
+        decimal_places=2,
+        validators=[
+            MinValueValidator(Decimal("0.01"))
+        ],
+    )
+
+    currency = models.CharField(
+        max_length=3,
+        default="INR",
+        choices=[("INR", "Indian Rupee")],
+    )
+
+    gateway_payment_id = models.CharField(
+        max_length=150,
+        unique=True,
+        null=True,
+        blank=True,
+    )
+
+    error_code = models.CharField(
+        max_length=100,
+        blank=True,
+    )
+
+    error_message = models.CharField(
+        max_length=500,
+        blank=True,
+    )
+
+    gateway_response = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Sanitized gateway response only.",
+    )
+
+    completed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        db_table = "payment_attempts"
+
+        ordering = ["-attempt_number"]
+
+        verbose_name = "Payment Attempt"
+
+        verbose_name_plural = "Payment Attempts"
+
+        indexes = [
+            models.Index(
+                fields=["payment", "status"]
+            ),
+            models.Index(
+                fields=["status", "created_at"]
+            ),
+        ]
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["payment", "attempt_number"],
+                name="unique_payment_attempt_number",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(attempt_number__gte=1),
+                name="payment_attempt_number_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(amount__gt=0),
+                name="payment_attempt_amount_positive",
+            ),
+            models.UniqueConstraint(
+                fields=["payment"],
+                condition=models.Q(status="success"),
+                name="unique_successful_payment_attempt",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.payment.payment_reference} - "
+            f"Attempt {self.attempt_number}"
+        )
+
+    @property
+    def is_successful(self):
+        """Check whether the attempt succeeded."""
+        return self.status == self.AttemptStatus.SUCCESS
+
+    @property
+    def is_failed(self):
+        """Check whether the attempt failed."""
+        return self.status == self.AttemptStatus.FAILED
+
+    @property
+    def is_pending(self):
+        """Check whether the attempt is incomplete."""
+        return self.status in (
+            self.AttemptStatus.INITIATED,
+            self.AttemptStatus.PENDING,
+            self.AttemptStatus.AUTHORIZED,
+        )
+
+    @property
+    def is_completed(self):
+        """Check whether the attempt reached a final state."""
+        return self.status in (
+            self.AttemptStatus.SUCCESS,
+            self.AttemptStatus.FAILED,
+            self.AttemptStatus.CANCELLED,
+        )
+
+    @property
+    def duration_seconds(self):
+        """Calculate the completed attempt duration."""
+        if not self.completed_at:
+            return None
+
+        return max(
+            0,
+            (
+                self.completed_at - self.created_at
+            ).total_seconds(),
+        )
