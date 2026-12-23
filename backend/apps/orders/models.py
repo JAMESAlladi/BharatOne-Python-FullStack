@@ -2,6 +2,9 @@
 Database models for BharatOne Order Management
 and Checkout System.
 """
+
+from datetime import timedelta
+
 import uuid
 
 from django.core.validators import MinValueValidator
@@ -723,3 +726,178 @@ class OrderStatusHistory(BaseModel):
             f"{previous} -> "
             f"{self.get_new_status_display()}"
         )
+
+
+
+def default_reservation_expiry():
+    """
+    Return the default inventory reservation expiry.
+    """
+
+    return timezone.now() + timedelta(minutes=30)
+
+
+class InventoryReservation(BaseModel):
+    """
+    Tracks inventory reserved for customer orders.
+    """
+
+    class ReservationStatus(models.TextChoices):
+        RESERVED = "reserved", "Reserved"
+        CONFIRMED = "confirmed", "Confirmed"
+        RELEASED = "released", "Released"
+        EXPIRED = "expired", "Expired"
+
+    order = models.ForeignKey(
+        Order,
+        on_delete=models.PROTECT,
+        related_name="inventory_reservations",
+    )
+
+    order_item = models.OneToOneField(
+        OrderItem,
+        on_delete=models.PROTECT,
+        related_name="inventory_reservation",
+    )
+
+    inventory = models.ForeignKey(
+        "products.Inventory",
+        on_delete=models.PROTECT,
+        related_name="order_reservations",
+    )
+
+    quantity = models.PositiveIntegerField(
+        validators=[MinValueValidator(1)],
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=ReservationStatus.choices,
+        default=ReservationStatus.RESERVED,
+        db_index=True,
+    )
+
+    reserved_at = models.DateTimeField(
+        default=timezone.now,
+    )
+
+    expires_at = models.DateTimeField(
+        default=default_reservation_expiry,
+        db_index=True,
+    )
+
+    confirmed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    released_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    release_reason = models.CharField(
+        max_length=500,
+        blank=True,
+    )
+
+    metadata = models.JSONField(
+        default=dict,
+        blank=True,
+    )
+
+    class Meta:
+        db_table = "inventory_reservations"
+
+        verbose_name = "Inventory Reservation"
+
+        verbose_name_plural = "Inventory Reservations"
+
+        ordering = ["-created_at"]
+
+        indexes = [
+            models.Index(
+                fields=["status", "expires_at"],
+                name="reservation_expiry_idx",
+            ),
+            models.Index(
+                fields=["inventory", "status"],
+                name="reservation_stock_idx",
+            ),
+        ]
+
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity__gte=1),
+                name="reservation_quantity_positive",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(quantity__lte=100),
+                name="reservation_quantity_limit",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    expires_at__gt=models.F("reserved_at")
+                ),
+                name="reservation_valid_expiry",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    status__in=[
+                        "reserved",
+                        "confirmed",
+                        "released",
+                        "expired",
+                    ]
+                ),
+                name="reservation_valid_status",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.order.order_number} - "
+            f"{self.quantity} units - "
+            f"{self.status}"
+        )
+
+    @property
+    def is_expired(self):
+        """
+        Check whether a pending reservation has expired.
+        """
+
+        return (
+            self.status == self.ReservationStatus.RESERVED
+            and timezone.now() >= self.expires_at
+        )
+
+    @property
+    def is_reserved(self):
+        return self.status == self.ReservationStatus.RESERVED
+
+    @property
+    def is_confirmed(self):
+        return self.status == self.ReservationStatus.CONFIRMED
+
+    @property
+    def is_released(self):
+        return self.status in (
+            self.ReservationStatus.RELEASED,
+            self.ReservationStatus.EXPIRED,
+        )
+
+    @property
+    def remaining_seconds(self):
+        """
+        Return remaining reservation time in seconds.
+        """
+
+        if not self.is_reserved:
+            return 0
+
+        remaining = (
+            self.expires_at - timezone.now()
+        ).total_seconds()
+
+        return max(0, int(remaining))
