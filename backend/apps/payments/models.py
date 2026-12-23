@@ -640,3 +640,176 @@ class PaymentRefund(BaseModel):
                 self.processed_at - self.created_at
             ).total_seconds(),
         )
+
+
+class PaymentWebhookEvent(BaseModel):
+    """Tracks incoming payment gateway webhook events."""
+
+    class EventStatus(models.TextChoices):
+        RECEIVED = "received", "Received"
+        PROCESSING = "processing", "Processing"
+        PROCESSED = "processed", "Processed"
+        FAILED = "failed", "Failed"
+        IGNORED = "ignored", "Ignored"
+
+    gateway = models.CharField(
+        max_length=30,
+        choices=PaymentTransaction.Gateway.choices,
+        default=PaymentTransaction.Gateway.RAZORPAY,
+    )
+
+    event_id = models.CharField(
+        max_length=150,
+    )
+
+    event_type = models.CharField(
+        max_length=100,
+        db_index=True,
+    )
+
+    payment = models.ForeignKey(
+        PaymentTransaction,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="webhook_events",
+    )
+
+    status = models.CharField(
+        max_length=20,
+        choices=EventStatus.choices,
+        default=EventStatus.RECEIVED,
+        db_index=True,
+    )
+
+    gateway_order_id = models.CharField(
+        max_length=150,
+        blank=True,
+        db_index=True,
+    )
+
+    gateway_payment_id = models.CharField(
+        max_length=150,
+        blank=True,
+        db_index=True,
+    )
+
+    gateway_refund_id = models.CharField(
+        max_length=150,
+        blank=True,
+    )
+
+    signature_verified = models.BooleanField(
+        default=False,
+    )
+
+    payload_hash = models.CharField(
+        max_length=64,
+        blank=True,
+        help_text="SHA-256 hash of the original request body.",
+    )
+
+    payload = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text="Sanitized webhook payload only.",
+    )
+
+    processing_attempts = models.PositiveIntegerField(
+        default=0,
+    )
+
+    error_message = models.CharField(
+        max_length=500,
+        blank=True,
+    )
+
+    processed_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    last_attempt_at = models.DateTimeField(
+        null=True,
+        blank=True,
+    )
+
+    class Meta:
+        db_table = "payment_webhook_events"
+
+        ordering = ["-created_at"]
+
+        verbose_name = "Payment Webhook Event"
+
+        verbose_name_plural = "Payment Webhook Events"
+
+        indexes = [
+            models.Index(
+                fields=["gateway", "event_type"]
+            ),
+            models.Index(
+                fields=["status", "created_at"]
+            ),
+        ]
+
+        constraints = [
+            models.UniqueConstraint(
+                fields=["gateway", "event_id"],
+                name="unique_gateway_webhook_event",
+            ),
+            models.CheckConstraint(
+                condition=~models.Q(event_id=""),
+                name="webhook_event_id_not_empty",
+            ),
+            models.CheckConstraint(
+                condition=(
+                    ~models.Q(status="processed")
+                    | models.Q(signature_verified=True)
+                ),
+                name="processed_webhook_verified",
+            ),
+        ]
+
+    def __str__(self):
+        return (
+            f"{self.gateway} - "
+            f"{self.event_type} - "
+            f"{self.status}"
+        )
+
+    @property
+    def is_processed(self):
+        """Check whether the event was processed."""
+        return self.status == self.EventStatus.PROCESSED
+
+    @property
+    def is_failed(self):
+        """Check whether event processing failed."""
+        return self.status == self.EventStatus.FAILED
+
+    @property
+    def is_verified(self):
+        """Check whether the signature was verified."""
+        return self.signature_verified
+
+    @property
+    def can_retry(self):
+        """Check whether the event is eligible for retry."""
+        return (
+            self.signature_verified
+            and self.status == self.EventStatus.FAILED
+            and self.processing_attempts < 5
+        )
+
+    @property
+    def processing_duration_seconds(self):
+        """Calculate elapsed time until processing completed."""
+        if not self.processed_at:
+            return None
+
+        return max(
+            0,
+            (
+                self.processed_at - self.created_at
+            ).total_seconds(),
+        )
