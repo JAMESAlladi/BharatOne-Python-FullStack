@@ -13,6 +13,7 @@ from rest_framework.exceptions import ValidationError as APIValidationError
 from drf_spectacular.utils import extend_schema
 
 from .services import CartService, WishlistService
+from .permissions import IsCustomer
 
 from .serializers import (
     CartSerializer,
@@ -48,8 +49,14 @@ def execute_service(service, **kwargs):
 
 
 class AuthenticatedAPIView(APIView):
+    """
+    Base API view for authenticated customers.
+    """
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [
+        IsAuthenticated,
+        IsCustomer,
+    ]
 
 
 # ==========================================
