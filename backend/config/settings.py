@@ -67,6 +67,7 @@ INSTALLED_APPS = [
     "apps.orders.apps.OrdersConfig",
     "apps.payments.apps.PaymentsConfig",
     "apps.shipping.apps.ShippingConfig",
+    "apps.integrations.apps.IntegrationsConfig",
     
 ]
 
