@@ -614,3 +614,112 @@ class OrderItem(BaseModel):
             }
 
         super().save(*args, **kwargs)
+
+
+class OrderStatusHistory(BaseModel):
+    """
+    Records order status changes for tracking
+    and auditing purposes.
+    """
+
+    order = models.ForeignKey(
+        Order,
+        on_delete=models.PROTECT,
+        related_name="status_history",
+    )
+
+    previous_status = models.CharField(
+        max_length=20,
+        choices=Order.OrderStatus.choices,
+        blank=True,
+        default="",
+    )
+
+    new_status = models.CharField(
+        max_length=20,
+        choices=Order.OrderStatus.choices,
+    )
+
+    changed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="order_status_changes",
+    )
+
+    notes = models.TextField(
+        max_length=1000,
+        blank=True,
+    )
+
+    is_customer_visible = models.BooleanField(
+        default=True,
+    )
+
+    metadata = models.JSONField(
+        default=dict,
+        blank=True,
+    )
+
+    class Meta:
+        db_table = "order_status_history"
+
+        verbose_name = "Order Status History"
+
+        verbose_name_plural = "Order Status Histories"
+
+        ordering = ["-created_at", "-id"]
+
+        indexes = [
+            models.Index(
+                fields=["order", "created_at"],
+                name="order_history_date_idx",
+            ),
+            models.Index(
+                fields=["order", "new_status"],
+                name="order_history_status_idx",
+            ),
+        ]
+
+        constraints = [
+            models.CheckConstraint(
+                condition=~models.Q(
+                    previous_status=models.F("new_status")
+                ),
+                name="order_history_status_changed",
+            ),
+        ]
+
+    def __str__(self):
+        previous = self.previous_status or "created"
+
+        return (
+            f"{self.order.order_number}: "
+            f"{previous} -> {self.new_status}"
+        )
+
+    @property
+    def is_initial_status(self):
+        """
+        Identify the initial order history record.
+        """
+
+        return not self.previous_status
+
+    @property
+    def status_description(self):
+        """
+        Return a readable status transition.
+        """
+
+        previous = (
+            self.get_previous_status_display()
+            if self.previous_status
+            else "Order Created"
+        )
+
+        return (
+            f"{previous} -> "
+            f"{self.get_new_status_display()}"
+        )
