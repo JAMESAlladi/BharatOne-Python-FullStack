@@ -385,7 +385,7 @@ class PaymentRefundListView(CustomerPaymentAPIView):
 
 
 class PaymentRefundDetailView(CustomerPaymentAPIView):
-    """Retrieve individual customer refund details."""
+    """Retrieve individual refund details."""
 
     @extend_schema(
         responses=PaymentRefundSerializer,
@@ -430,12 +430,11 @@ class AdminRefundRequestView(AdministratorPaymentAPIView):
 
         return Response(
             AdminRefundSerializer(refund).data,
-            status=status.HTTP_200_OK,
         )
 
 
 class AdminRefundProcessView(AdministratorPaymentAPIView):
-    """Submit an authorized refund to Razorpay."""
+    """Submit a refund to the test gateway."""
 
     @extend_schema(
         request=None,
@@ -446,8 +445,8 @@ class AdminRefundProcessView(AdministratorPaymentAPIView):
 
         refund = self.execute_service(
             RefundService.process_refund,
-            request.user,
-            refund_id,
+            administrator=request.user,
+            refund_id=refund_id,
         )
 
         return Response(
@@ -456,7 +455,7 @@ class AdminRefundProcessView(AdministratorPaymentAPIView):
 
 
 class AdminRefundRefreshView(AdministratorPaymentAPIView):
-    """Refresh authoritative gateway refund status."""
+    """Refresh the authoritative gateway refund status."""
 
     @extend_schema(
         request=None,
@@ -467,8 +466,8 @@ class AdminRefundRefreshView(AdministratorPaymentAPIView):
 
         refund = self.execute_service(
             RefundService.refresh_refund_status,
-            request.user,
-            refund_id,
+            administrator=request.user,
+            refund_id=refund_id,
         )
 
         return Response(
@@ -477,7 +476,7 @@ class AdminRefundRefreshView(AdministratorPaymentAPIView):
 
 
 class AdminRefundCancelView(AdministratorPaymentAPIView):
-    """Cancel a refund before gateway submission."""
+    """Cancel an unsubmitted refund request."""
 
     @extend_schema(
         request=None,
@@ -488,8 +487,8 @@ class AdminRefundCancelView(AdministratorPaymentAPIView):
 
         refund = self.execute_service(
             RefundService.cancel_refund,
-            request.user,
-            refund_id,
+            administrator=request.user,
+            refund_id=refund_id,
         )
 
         return Response(
@@ -497,8 +496,28 @@ class AdminRefundCancelView(AdministratorPaymentAPIView):
         )
 
 
+class AdminWebhookEventListView(AdministratorPaymentAPIView):
+    """Monitor authenticated webhook events."""
+
+    @extend_schema(
+        responses=PaymentWebhookEventSerializer(many=True),
+        tags=["Admin Webhooks"],
+    )
+    def get(self, request):
+
+        events = PaymentWebhookEvent.objects.all().order_by(
+            "-created_at"
+        )
+
+        return self.paginate(
+            request,
+            events,
+            PaymentWebhookEventSerializer,
+        )
+
+
 class RazorpayWebhookView(APIView):
-    """Receive signature-authenticated Razorpay webhooks."""
+    """Receive signature-authenticated Razorpay events."""
 
     authentication_classes = []
 
@@ -508,18 +527,13 @@ class RazorpayWebhookView(APIView):
 
     @extend_schema(
         request=None,
-        responses={
-            200: WebhookResponseSerializer,
-            202: WebhookResponseSerializer,
-            400: None,
-            503: None,
-        },
-        tags=["Payment Webhooks"],
+        responses={200: WebhookResponseSerializer},
+        tags=["Webhooks"],
+        auth=[],
     )
     def post(self, request):
 
         if not settings.RAZORPAY_ENABLED:
-
             return Response(
                 {"detail": "Payment gateway is disabled."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -546,8 +560,18 @@ class RazorpayWebhookView(APIView):
         except (ValidationError, PaymentGatewayError):
 
             return Response(
-                {"detail": "Webhook could not be accepted."},
+                {"detail": "Invalid webhook request."},
                 status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if event.status in (
+            PaymentWebhookEvent.EventStatus.FAILED,
+            PaymentWebhookEvent.EventStatus.PROCESSING,
+            PaymentWebhookEvent.EventStatus.RECEIVED,
+        ):
+            return Response(
+                {"detail": "Event requires reconciliation."},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
         result = {
@@ -556,69 +580,7 @@ class RazorpayWebhookView(APIView):
             "status": event.status,
         }
 
-        if event.status == PaymentWebhookEvent.EventStatus.FAILED:
-
-            response_status = (
-                status.HTTP_503_SERVICE_UNAVAILABLE
-            )
-
-        elif event.status in (
-            PaymentWebhookEvent.EventStatus.RECEIVED,
-            PaymentWebhookEvent.EventStatus.PROCESSING,
-        ):
-
-            response_status = status.HTTP_202_ACCEPTED
-
-        else:
-
-            response_status = status.HTTP_200_OK
-
         return Response(
             WebhookResponseSerializer(result).data,
-            status=response_status,
-        )
-
-
-class AdminWebhookListView(AdministratorPaymentAPIView):
-    """Monitor registered webhook events."""
-
-    @extend_schema(
-        responses=PaymentWebhookEventSerializer(many=True),
-        tags=["Admin Webhooks"],
-    )
-    def get(self, request):
-
-        events = PaymentWebhookEvent.objects.all().order_by(
-            "-created_at"
-        )
-
-        return self.paginate(
-            request,
-            events,
-            PaymentWebhookEventSerializer,
-        )
-
-
-class AdminWebhookDetailView(AdministratorPaymentAPIView):
-    """Retrieve webhook event details."""
-
-    @extend_schema(
-        responses=PaymentWebhookEventSerializer,
-        tags=["Admin Webhooks"],
-    )
-    def get(self, request, webhook_id):
-
-        event = PaymentWebhookEvent.objects.filter(
-            id=webhook_id,
-        ).first()
-
-        if not event:
-
-            return Response(
-                {"detail": "Webhook event not found."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
-
-        return Response(
-            PaymentWebhookEventSerializer(event).data,
+            status=status.HTTP_200_OK,
         )
