@@ -19,7 +19,7 @@ def generate_payment_reference():
 
 class PaymentTransaction(BaseModel):
     """Stores payment transactions associated with customer orders."""
-
+ 
     class Gateway(models.TextChoices):
         RAZORPAY = "razorpay", "Razorpay"
 
@@ -188,6 +188,11 @@ class PaymentTransaction(BaseModel):
         ]
 
         constraints = [
+            
+            models.UniqueConstraint(
+                 fields=["order"],
+                 name="unique_payment_transaction_per_order",
+         ),
             models.UniqueConstraint(
                 fields=["user", "idempotency_key"],
                 name="unique_user_payment_idempotency",
