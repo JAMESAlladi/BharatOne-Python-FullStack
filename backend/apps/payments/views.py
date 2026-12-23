@@ -14,7 +14,16 @@ from rest_framework.response import Response
 from rest_framework.permissions import (
     AllowAny,
     IsAuthenticated,
-    BasePermission,
+)
+
+from .permissions import (
+    IsPaymentCustomer,
+    IsPaymentAdministrator,
+    IsPaymentOwner,
+    IsRefundOwner,
+    IsTestModePayment,
+    IsPaymentGatewayEnabled,
+    CanManageRefund,
 )
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.exceptions import (
@@ -49,37 +58,28 @@ from .serializers import (
     WebhookResponseSerializer,
 )
 
+class CustomerPaymentAPIView(PaymentServiceAPIView):
+    """Authenticated customer payment API."""
 
-class IsPaymentCustomer(BasePermission):
-    """Allow active customer accounts only."""
+    permission_classes = [
+        IsAuthenticated,
+        IsPaymentCustomer,
+        IsTestModePayment,
+    ]
 
-    def has_permission(self, request, view):
+    throttle_classes = [PaymentThrottle]
 
-        user = request.user
+class AdministratorPaymentAPIView(PaymentServiceAPIView):
+    """Administrator-only payment API."""
 
-        return bool(
-            user
-            and user.is_authenticated
-            and user.is_active
-            and user.role == "customer"
-        )
+    permission_classes = [
+        IsAuthenticated,
+        IsPaymentAdministrator,
+        IsTestModePayment,
+    ]
 
-
-class IsPaymentAdministrator(BasePermission):
-    """Allow active superusers only."""
-
-    def has_permission(self, request, view):
-
-        user = request.user
-
-        return bool(
-            user
-            and user.is_authenticated
-            and user.is_active
-            and user.is_superuser
-        )
-
-
+    throttle_classes = [PaymentThrottle]
+    
 class PaymentThrottle(UserRateThrottle):
     """Limit customer payment requests."""
 
@@ -207,6 +207,13 @@ class PaymentListCreateView(CustomerPaymentAPIView):
 class PaymentDetailView(CustomerPaymentAPIView):
     """Retrieve an individual customer payment."""
 
+    permission_classes = [
+        IsAuthenticated,
+        IsPaymentCustomer,
+        IsPaymentOwner,
+        IsTestModePayment,
+    ]
+
     @extend_schema(
         responses=PaymentDetailSerializer,
         tags=["Payments"],
@@ -217,6 +224,11 @@ class PaymentDetailView(CustomerPaymentAPIView):
             PaymentService.get_payment,
             request.user,
             payment_id,
+        )
+
+        self.check_object_permissions(
+            request,
+            payment,
         )
 
         return Response(
