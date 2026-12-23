@@ -79,6 +79,9 @@ urlpatterns = [
 
     path("api/v1/commerce/", include("apps.orders.urls")),
 
+    # Payment Management API
+    path("api/v1/payments/", include("apps.payments.urls")),
+
 
     # Home
     path(
