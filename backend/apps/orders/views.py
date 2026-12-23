@@ -9,9 +9,14 @@ from django.core.exceptions import (
 
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
-from rest_framework.permissions import (
-    IsAuthenticated,
-    BasePermission,
+from rest_framework.permissions import IsAuthenticated
+
+from .permissions import (
+    IsCustomer,
+    IsOrderAdministrator,
+    IsShippingAddressOwner,
+    IsOrderOwner,
+   
 )
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
@@ -40,38 +45,6 @@ from .serializers import (
 )
 
 
-class CustomerPermission(BasePermission):
-    """
-    Allow only authenticated and active customers.
-    """
-
-    def has_permission(self, request, view):
-
-        user = request.user
-
-        return bool(
-            user
-            and user.is_authenticated
-            and user.is_active
-            and user.role == "customer"
-        )
-
-
-class AdministratorPermission(BasePermission):
-    """
-    Allow only active superusers.
-    """
-
-    def has_permission(self, request, view):
-
-        user = request.user
-
-        return bool(
-            user
-            and user.is_authenticated
-            and user.is_active
-            and user.is_superuser
-        )
 
 
 class OrderPagination(PageNumberPagination):
@@ -128,7 +101,7 @@ class CustomerAPIView(ServiceAPIView):
 
     permission_classes = [
         IsAuthenticated,
-        CustomerPermission,
+        IsCustomer,
     ]
 
 
@@ -136,7 +109,7 @@ class AdministratorAPIView(ServiceAPIView):
 
     permission_classes = [
         IsAuthenticated,
-        AdministratorPermission,
+        IsOrderAdministrator,
     ]
 
 
@@ -191,7 +164,13 @@ class ShippingAddressDetailView(CustomerAPIView):
     """
     Retrieve, update and delete shipping addresses.
     """
+    
+    permission_classes = [
+        IsAuthenticated,
+        IsShippingAddressOwner,
+    ]
 
+    
     @extend_schema(
         responses=ShippingAddressSerializer,
         tags=["Shipping Addresses"],
@@ -204,6 +183,8 @@ class ShippingAddressDetailView(CustomerAPIView):
             address_id,
         )
 
+        self.check_object_permissions(request, address)
+    
         return Response(
             ShippingAddressSerializer(address).data
         )
@@ -220,6 +201,8 @@ class ShippingAddressDetailView(CustomerAPIView):
             request.user,
             address_id,
         )
+
+        self.check_object_permissions(request, address)
 
         serializer = ShippingAddressSerializer(
             address,
@@ -246,7 +229,19 @@ class ShippingAddressDetailView(CustomerAPIView):
         responses={204: None},
         tags=["Shipping Addresses"],
     )
+   
     def delete(self, request, address_id):
+
+        address = self.execute_service(
+            ShippingAddressService.get_address,
+            request.user,
+            address_id,
+        )
+
+        self.check_object_permissions(
+            request,
+            address,
+        )
 
         self.execute_service(
             ShippingAddressService.delete_address,
@@ -258,11 +253,15 @@ class ShippingAddressDetailView(CustomerAPIView):
             status=status.HTTP_204_NO_CONTENT
         )
 
-
 class SetDefaultAddressView(CustomerAPIView):
     """
     Set the customer's default shipping address.
     """
+
+    permission_classes = [
+        IsAuthenticated,
+        IsShippingAddressOwner,
+    ]
 
     @extend_schema(
         request=None,
@@ -270,6 +269,16 @@ class SetDefaultAddressView(CustomerAPIView):
         tags=["Shipping Addresses"],
     )
     def post(self, request, address_id):
+        address = self.execute_service(
+            ShippingAddressService.get_address,
+            request.user,
+            address_id,
+        )
+
+        self.check_object_permissions(
+            request,
+            address,
+        )
 
         address = self.execute_service(
             ShippingAddressService.set_default_address,
@@ -343,6 +352,11 @@ class OrderDetailView(CustomerAPIView):
     Retrieve complete customer order details.
     """
 
+    permission_classes = [
+        IsAuthenticated,
+        IsOrderOwner,
+    ]
+
     @extend_schema(
         responses=OrderDetailSerializer,
         tags=["Orders"],
@@ -354,6 +368,8 @@ class OrderDetailView(CustomerAPIView):
             request.user,
             order_id,
         )
+
+        self.check_object_permissions(request, order)
 
         return Response(
             OrderDetailSerializer(
@@ -367,7 +383,12 @@ class OrderNumberLookupView(CustomerAPIView):
     """
     Retrieve an owned order by its order number.
     """
+    permission_classes = [
+        IsAuthenticated,
+        IsOrderOwner,
+    ]
 
+    
     @extend_schema(
         responses=OrderDetailSerializer,
         tags=["Orders"],
@@ -379,6 +400,8 @@ class OrderNumberLookupView(CustomerAPIView):
             request.user,
             order_number,
         )
+
+        self.check_object_permissions(request, order)
 
         return Response(
             OrderDetailSerializer(
@@ -393,11 +416,24 @@ class OrderItemsView(CustomerAPIView):
     Retrieve purchased products.
     """
 
+    permission_classes = [
+        IsAuthenticated,
+        IsOrderOwner,
+    ]
+
     @extend_schema(
         responses=OrderItemSerializer(many=True),
         tags=["Orders"],
     )
     def get(self, request, order_id):
+
+        order = self.execute_service(
+            OrderService.get_order,
+            request.user,
+            order_id,
+        )
+
+        self.check_object_permissions(request, order)
 
         items = self.execute_service(
             OrderService.get_order_items,
@@ -417,11 +453,24 @@ class OrderHistoryView(CustomerAPIView):
     Retrieve customer-visible order status history.
     """
 
+    permission_classes = [
+        IsAuthenticated,
+        IsOrderOwner,
+    ]
+
     @extend_schema(
         responses=OrderStatusHistorySerializer(many=True),
         tags=["Order Tracking"],
     )
     def get(self, request, order_id):
+
+        order = self.execute_service(
+            OrderService.get_order,
+            request.user,
+            order_id,
+        )
+
+        self.check_object_permissions(request, order)
 
         history = self.execute_service(
             OrderService.get_order_history,
@@ -440,12 +489,24 @@ class OrderSummaryView(CustomerAPIView):
     """
     Retrieve order pricing and quantity summary.
     """
+    permission_classes = [
+        IsAuthenticated,
+        IsOrderOwner,
+    ]
 
     @extend_schema(
         responses=OrderSummarySerializer,
         tags=["Orders"],
     )
     def get(self, request, order_id):
+
+        order = self.execute_service(
+            OrderService.get_order,
+            request.user,
+            order_id,
+        )
+
+        self.check_object_permissions(request, order)
 
         summary = self.execute_service(
             OrderService.get_order_summary,
@@ -462,6 +523,10 @@ class OrderCancellationView(CustomerAPIView):
     """
     Cancel an eligible customer order.
     """
+    permission_classes = [
+        IsAuthenticated,
+        IsOrderOwner,
+    ]
 
     @extend_schema(
         request=OrderCancellationSerializer,
@@ -470,6 +535,16 @@ class OrderCancellationView(CustomerAPIView):
     )
     def post(self, request, order_id):
 
+        order = self.execute_service(
+            OrderService.get_order,
+            request.user,
+            order_id,
+        )
+
+        self.check_object_permissions(request, order)
+        
+
+        
         serializer = OrderCancellationSerializer(
             data=request.data
         )
