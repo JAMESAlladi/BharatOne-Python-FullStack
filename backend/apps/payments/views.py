@@ -161,6 +161,16 @@ class AdministratorPaymentAPIView(PaymentServiceAPIView):
 
 class PaymentListCreateView(CustomerPaymentAPIView):
     """List customer payments or initialize a payment."""
+    def get_permissions(self):
+
+      permissions = super().get_permissions()
+
+      if self.request.method == "POST":
+            permissions.append(
+              IsPaymentGatewayEnabled()
+            )
+
+      return permissions
 
     @extend_schema(
         responses=PaymentListSerializer(many=True),
@@ -239,6 +249,13 @@ class PaymentDetailView(CustomerPaymentAPIView):
 class PaymentReferenceView(CustomerPaymentAPIView):
     """Retrieve payment by reference."""
 
+    permission_classes = [
+        IsAuthenticated,
+        IsPaymentCustomer,
+        IsPaymentOwner,
+        IsTestModePayment,
+    ]
+
     @extend_schema(
         responses=PaymentDetailSerializer,
         tags=["Payments"],
@@ -249,6 +266,11 @@ class PaymentReferenceView(CustomerPaymentAPIView):
             PaymentService.get_payment_by_reference,
             request.user,
             payment_reference,
+        )
+
+        self.check_object_permissions(
+            request,
+            payment,
         )
 
         return Response(
@@ -277,13 +299,32 @@ class PaymentSummaryView(CustomerPaymentAPIView):
 
 
 class PaymentCheckoutView(CustomerPaymentAPIView):
-    """Retrieve public Razorpay checkout configuration."""
+    """Retrieve secure Razorpay checkout configuration."""
+
+    permission_classes = [
+        IsAuthenticated,
+        IsPaymentCustomer,
+        IsPaymentOwner,
+        IsTestModePayment,
+        IsPaymentGatewayEnabled,
+    ]
 
     @extend_schema(
         responses=PaymentCheckoutSerializer,
         tags=["Payments"],
     )
     def get(self, request, payment_id):
+
+        payment = self.execute_service(
+            PaymentService.get_payment,
+            request.user,
+            payment_id,
+        )
+
+        self.check_object_permissions(
+            request,
+            payment,
+        )
 
         configuration = self.execute_service(
             PaymentService.get_checkout_configuration,
@@ -345,7 +386,15 @@ class PaymentAttemptListCreateView(CustomerPaymentAPIView):
 
 
 class PaymentVerifyView(CustomerPaymentAPIView):
-    """Verify Razorpay checkout payment evidence."""
+    """Verify Razorpay payment evidence securely."""
+
+    permission_classes = [
+        IsAuthenticated,
+        IsPaymentCustomer,
+        IsPaymentOwner,
+        IsTestModePayment,
+        IsPaymentGatewayEnabled,
+    ]
 
     @extend_schema(
         request=PaymentVerificationSerializer,
@@ -353,6 +402,17 @@ class PaymentVerifyView(CustomerPaymentAPIView):
         tags=["Payments"],
     )
     def post(self, request, payment_id):
+
+        payment = self.execute_service(
+            PaymentService.get_payment,
+            request.user,
+            payment_id,
+        )
+
+        self.check_object_permissions(
+            request,
+            payment,
+        )
 
         serializer = PaymentVerificationSerializer(
             data=request.data,
@@ -397,7 +457,14 @@ class PaymentRefundListView(CustomerPaymentAPIView):
 
 
 class PaymentRefundDetailView(CustomerPaymentAPIView):
-    """Retrieve individual refund details."""
+    """Retrieve an individual customer refund securely."""
+
+    permission_classes = [
+        IsAuthenticated,
+        IsPaymentCustomer,
+        IsRefundOwner,
+        IsTestModePayment,
+    ]
 
     @extend_schema(
         responses=PaymentRefundSerializer,
@@ -410,6 +477,11 @@ class PaymentRefundDetailView(CustomerPaymentAPIView):
             request.user,
             payment_id,
             refund_id,
+        )
+
+        self.check_object_permissions(
+            request,
+            refund,
         )
 
         return Response(
@@ -447,6 +519,13 @@ class AdminRefundRequestView(AdministratorPaymentAPIView):
 
 class AdminRefundProcessView(AdministratorPaymentAPIView):
     """Submit a refund to the test gateway."""
+    permission_classes = [
+        IsAuthenticated,
+        IsPaymentAdministrator,
+        IsTestModePayment,
+        CanManageRefund,
+        IsPaymentGatewayEnabled,
+    ]
 
     @extend_schema(
         request=None,
@@ -468,6 +547,14 @@ class AdminRefundProcessView(AdministratorPaymentAPIView):
 
 class AdminRefundRefreshView(AdministratorPaymentAPIView):
     """Refresh the authoritative gateway refund status."""
+
+    permission_classes = [
+        IsAuthenticated,
+        IsPaymentAdministrator,
+        IsTestModePayment,
+        CanManageRefund,
+        IsPaymentGatewayEnabled,
+    ]
 
     @extend_schema(
         request=None,
@@ -533,7 +620,15 @@ class RazorpayWebhookView(APIView):
 
     authentication_classes = []
 
-    permission_classes = [AllowAny]
+    permission_classes = [
+        IsAuthenticated,
+        IsPaymentAdministrator,
+        IsTestModePayment,
+        CanManageRefund,
+        IsPaymentGatewayEnabled,
+    ]
+
+   
 
     throttle_classes = []
 
