@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - "fix/**"
 
   pull_request:
     branches:
@@ -98,6 +99,10 @@ jobs:
         env:
           RAZORPAY_ENABLED: "False"
         run: python manage.py spectacular --validate --fail-on-warn --file /tmp/bharatone-schema.yaml
+
+      - name: Verify production configuration
+        working-directory: backend
+        run: python scripts/check_production_settings.py
 
       # Step 5: Verify committed migrations
 
