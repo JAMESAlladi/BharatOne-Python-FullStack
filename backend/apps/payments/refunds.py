@@ -9,6 +9,8 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from apps.orders.models import Order
+
 from .models import (
     PaymentTransaction,
     PaymentRefund,
@@ -343,10 +345,13 @@ class RefundService:
     ):
         """Apply an authenticated gateway refund result."""
 
-        payment_id = PaymentRefund.objects.values_list(
+        payment_id, order_id = PaymentRefund.objects.values_list(
             "payment_id",
-            flat=True,
+            "payment__order_id",
         ).get(id=refund_id)
+
+        # Keep the same order -> payment lock order as settlement.
+        order = Order.objects.select_for_update().get(id=order_id)
 
         # Always lock the payment before updating balances.
         payment = (
@@ -408,6 +413,8 @@ class RefundService:
 
         if gateway_status == "processed":
 
+            previous_payment_status = payment.status
+
             new_total = (
                 payment.refunded_amount + refund.amount
             )
@@ -434,11 +441,55 @@ class RefundService:
                     .PaymentStatus.PARTIALLY_REFUNDED
                 )
 
+            expected_status = {
+                "captured": Order.PaymentStatus.PAID,
+                "partially_refunded":
+                    Order.PaymentStatus.PARTIALLY_REFUNDED,
+            }.get(previous_payment_status)
+
+            if (
+                expected_status is not None
+                and order.is_active
+                and not order.is_deleted
+                and payment.order_id == order.id
+                and payment.user_id == order.user_id
+                and payment.amount == order.total_amount
+                and payment.currency == order.currency
+                and payment.payment_method == order.payment_method
+                and order.payment_method != "cod"
+                and order.payment_status == expected_status
+            ):
+                order.payment_status = (
+                    Order.PaymentStatus.REFUNDED
+                    if new_total == payment.amount
+                    else Order.PaymentStatus.PARTIALLY_REFUNDED
+                )
+
+                order.save(update_fields=[
+                    "payment_status",
+                    "updated_at",
+                ])
+
+            else:
+                # Preserve verified refund evidence even when
+                # the order requires manual reconciliation.
+                metadata = (
+                    dict(payment.metadata)
+                    if isinstance(payment.metadata, dict)
+                    else {}
+                )
+
+                metadata["requires_reconciliation"] = True
+                metadata["order_refund_reconciliation_required"] = True
+
+                payment.metadata = metadata
+
             payment.save(
                 update_fields=[
                     "refunded_amount",
                     "status",
                     "refunded_at",
+                    "metadata",
                     "updated_at",
                 ]
             )
