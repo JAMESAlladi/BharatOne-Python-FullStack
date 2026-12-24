@@ -19,6 +19,10 @@ from apps.products.models import (
 )
 
 from apps.cart.services import CartService
+from apps.integrations.cancellation import ShipmentCancellationService
+from apps.shipping.models import DeliveryPartner, Shipment, ShipmentTrackingEvent
+from apps.shipping.services import ShipmentService
+from apps.shipping.assignments import DeliveryAssignmentService
 
 from apps.orders.models import (
     ShippingAddress,
@@ -707,3 +711,139 @@ class InventoryExpiryTests(
             self.inventory.reserved_quantity,
             5,
         )
+
+
+class OrderShipmentCancellationTests(InventoryServiceTestCase):
+    """Exercise cancellation through the real checkout and shipping services."""
+
+    def create_assigned_shipment(self):
+        self.confirm_order()
+        partner = DeliveryPartner.objects.create(
+            name="Integration Delivery Partner",
+            code="integration-delivery-partner",
+            supports_standard=True,
+            supports_cod=True,
+            is_available=True,
+        )
+        shipment = ShipmentService.create_shipment(
+            actor=self.admin,
+            order_id=self.order.id,
+            shipping_type="standard",
+        )
+        assignment = DeliveryAssignmentService.assign_delivery_partner(
+            actor=self.admin,
+            shipment_id=shipment.id,
+            partner_id=partner.id,
+        )
+        DeliveryAssignmentService.update_assignment_status(
+            actor=self.admin,
+            assignment_id=assignment.id,
+            new_status="accepted",
+        )
+        shipment.refresh_from_db()
+        assignment.refresh_from_db()
+        return shipment, assignment
+
+    def test_cancellation_synchronizes_shipment_and_restores_inventory(self):
+        shipment, assignment = self.create_assigned_shipment()
+
+        self.cancel_order()
+        self.order.refresh_from_db()
+        shipment.refresh_from_db()
+        assignment.refresh_from_db()
+        self.reservation.refresh_from_db()
+        self.inventory.refresh_from_db()
+
+        self.assertEqual(self.order.status, "cancelled")
+        self.assertEqual(shipment.status, "cancelled")
+        self.assertEqual(assignment.status, "cancelled")
+        self.assertIsNotNone(shipment.cancelled_at)
+        self.assertIsNotNone(assignment.cancelled_at)
+        self.assertEqual(self.reservation.status, "released")
+        self.assertEqual(self.inventory.quantity, 100)
+        self.assertEqual(self.inventory.reserved_quantity, 0)
+        self.assertTrue(ShipmentTrackingEvent.objects.filter(
+            shipment=shipment,
+            event_type="cancelled",
+            event_source="system",
+            is_customer_visible=True,
+        ).exists())
+
+    def test_repeated_cancellation_does_not_release_stock_or_duplicate_event(self):
+        shipment, assignment = self.create_assigned_shipment()
+        self.cancel_order()
+        self.cancel_order()
+        result = ShipmentCancellationService.synchronize_cancelled_order(
+            self.order.id
+        )
+
+        self.inventory.refresh_from_db()
+        self.assertFalse(result["changed"])
+        self.assertEqual(self.inventory.quantity, 100)
+        self.assertEqual(ShipmentTrackingEvent.objects.filter(
+            shipment=shipment, event_type="cancelled"
+        ).count(), 1)
+
+    def test_shipping_conflict_rolls_back_inventory_and_order(self):
+        shipment, assignment = self.create_assigned_shipment()
+        # Simulate an inconsistent legacy record to exercise rollback.
+        Shipment.objects.filter(pk=shipment.pk).update(status="picked_up")
+        history_count = self.order.status_history.count()
+
+        with self.assertRaisesMessage(
+            ValidationError, "Shipment cannot be cancelled"
+        ):
+            self.cancel_order()
+
+        self.order.refresh_from_db()
+        self.inventory.refresh_from_db()
+        self.reservation.refresh_from_db()
+        shipment.refresh_from_db()
+        assignment.refresh_from_db()
+        self.assertEqual(self.order.status, "confirmed")
+        self.assertIsNone(self.order.cancelled_at)
+        self.assertEqual(self.inventory.quantity, 95)
+        self.assertEqual(self.reservation.status, "confirmed")
+        self.assertEqual(shipment.status, "picked_up")
+        self.assertEqual(assignment.status, "accepted")
+        self.assertEqual(self.order.status_history.count(), history_count)
+
+    def test_in_progress_assignment_blocks_cancellation(self):
+        shipment, assignment = self.create_assigned_shipment()
+        type(assignment).objects.filter(pk=assignment.pk).update(
+            status="in_progress", started_at=timezone.now()
+        )
+
+        with self.assertRaisesMessage(
+            ValidationError, "Delivery assignment requires manual review"
+        ):
+            self.cancel_order()
+
+        self.order.refresh_from_db()
+        self.inventory.refresh_from_db()
+        shipment.refresh_from_db()
+        self.assertEqual(self.order.status, "confirmed")
+        self.assertEqual(shipment.status, "assigned")
+        self.assertEqual(self.inventory.quantity, 95)
+
+    def test_expiry_synchronizes_legacy_pending_shipment(self):
+        from apps.shipping.models import ShippingZone
+
+        shipment = Shipment.objects.create(
+            order=self.order,
+            shipping_zone=ShippingZone.objects.get(postal_code_prefix="500"),
+            shipping_charge=self.order.shipping_charge,
+            currency=self.order.currency,
+            shipping_address_snapshot=self.order.shipping_address_snapshot,
+        )
+        self.expire_reservation()
+        self.assertTrue(InventoryReservationService.expire_order(self.order.id))
+        self.order.refresh_from_db()
+        shipment.refresh_from_db()
+        self.reservation.refresh_from_db()
+        self.inventory.refresh_from_db()
+        self.assertEqual(self.order.status, "cancelled")
+        self.assertEqual(shipment.status, "cancelled")
+        self.assertEqual(self.reservation.status, "expired")
+        self.assertEqual(self.inventory.reserved_quantity, 0)
+        self.assertFalse(InventoryReservationService.expire_order(self.order.id))

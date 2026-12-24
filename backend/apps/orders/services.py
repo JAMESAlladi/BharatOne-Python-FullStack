@@ -448,6 +448,39 @@ class OrderService:
                 "order processing service."
             )
 
+        # Fulfilment status may only advance after the matching
+        # shipment has reached its required stage. The order lock
+        # above preserves the order -> shipment lock order used by
+        # the shipping service.
+        from apps.shipping.models import Shipment
+
+        required_shipment_statuses = {
+            Order.OrderStatus.PACKED: Shipment.ShipmentStatus.PACKED,
+            Order.OrderStatus.SHIPPED: Shipment.ShipmentStatus.PICKED_UP,
+            Order.OrderStatus.OUT_FOR_DELIVERY: (
+                Shipment.ShipmentStatus.OUT_FOR_DELIVERY
+            ),
+            Order.OrderStatus.DELIVERED: Shipment.ShipmentStatus.DELIVERED,
+        }
+
+        required_status = required_shipment_statuses.get(new_status)
+        if required_status is not None:
+            shipment = Shipment.objects.select_for_update().filter(
+                order=order,
+                is_active=True,
+                is_deleted=False,
+            ).first()
+
+            if shipment is None:
+                raise ValidationError(
+                    "A shipment is required for this order status transition."
+                )
+
+            if shipment.status != required_status:
+                raise ValidationError(
+                    "Shipment status does not permit this order status transition."
+                )
+
         order.status = new_status
 
         now = timezone.now()

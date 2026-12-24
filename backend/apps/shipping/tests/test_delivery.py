@@ -10,6 +10,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 
 from apps.orders.models import Order
+from apps.integrations.synchronization import OrderShipmentSyncService
 
 from apps.shipping.models import (
     DeliveryPartner,
@@ -771,3 +772,71 @@ class DeliveryStatusServiceTests(TestCase):
         with self.assertRaises(ValidationError):
 
             self.update_status("packed")
+
+
+    def test_full_lifecycle_consistency_report(self):
+        expected_statuses = (
+            ("packed", "packed"),
+            ("picked_up", "shipped"),
+            ("in_transit", "shipped"),
+            ("out_for_delivery", "out_for_delivery"),
+            ("delivered", "delivered"),
+        )
+        for shipment_status, order_status in expected_statuses:
+            with self.subTest(shipment_status=shipment_status):
+                self.update_status(shipment_status)
+                report = OrderShipmentSyncService.check_consistency(
+                    self.admin, self.order.id
+                )
+                self.assertEqual(report["shipment_status"], shipment_status)
+                self.assertEqual(report["order_status"], order_status)
+                self.assertTrue(report["is_consistent"], report["issues"])
+
+    def test_consistency_reports_mismatches_without_mutation(self):
+        from apps.shipping.models import Shipment
+
+        Shipment.objects.filter(pk=self.shipment.pk).update(
+            shipping_charge=Decimal("10.00"),
+            shipping_address_snapshot={"country": "IN"},
+            status="picked_up",
+        )
+        report = OrderShipmentSyncService.check_consistency(
+            self.admin, self.order.id
+        )
+        self.assertFalse(report["is_consistent"])
+        self.assertEqual(set(report["issues"]), {
+            "ORDER_SHIPMENT_STATUS_MISMATCH",
+            "SHIPPING_CHARGE_MISMATCH",
+            "SHIPPING_ADDRESS_MISMATCH",
+        })
+        self.order.refresh_from_db()
+        self.shipment.refresh_from_db()
+        self.assertEqual(self.order.status, "confirmed")
+        self.assertEqual(self.shipment.status, "picked_up")
+        self.assertEqual(self.shipment.shipping_charge, Decimal("10.00"))
+
+    def test_consistency_report_requires_administrator(self):
+        with self.assertRaisesMessage(
+            ValidationError, "Administrator access is required"
+        ):
+            OrderShipmentSyncService.check_consistency(
+                self.customer, self.order.id
+            )
+
+    def test_inconsistent_orders_scan(self):
+        self.order.status = "shipped"
+        self.order.save(update_fields=["status"])
+        result = OrderShipmentSyncService.get_inconsistent_orders(
+            self.admin, limit=1
+        )
+        self.assertEqual(result["scanned_orders"], 1)
+        self.assertEqual(result["inconsistent_orders"], 1)
+        self.assertEqual(result["results"][0]["order_id"], str(self.order.id))
+
+    def test_consistency_scan_rejects_invalid_limit(self):
+        for limit in (0, 101, True, "10"):
+            with self.subTest(limit=limit):
+                with self.assertRaises(ValidationError):
+                    OrderShipmentSyncService.get_inconsistent_orders(
+                        self.admin, limit=limit
+                    )

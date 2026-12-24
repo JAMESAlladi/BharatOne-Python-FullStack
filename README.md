@@ -75,6 +75,16 @@ digital services into a single platform.
 - [ ] Phase 8: Testing and Security
 - [ ] Phase 9: Cloud Deployment
 
+## Commerce Integration — Day 9
+
+- Checkout shipping pricing, payment reconciliation and integration auditing
+- Development-only COD simulation
+- Transactional order, inventory and shipment synchronization
+- Automated regression checks in the backend CI workflow
+
+See the [integration service guide](backend/apps/integrations/README.md)
+for lifecycle rules, test commands and implementation limits.
+
 ## Project Status
 
 Under Active Development
