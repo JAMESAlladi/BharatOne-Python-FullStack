@@ -7,6 +7,9 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
+from django.utils import timezone
+
+from apps.shipping.models import Shipment, ShippingZone
 
 from apps.orders.models import (
     ShippingAddress,
@@ -521,6 +524,81 @@ class OrderHistoryServiceTests(OrderServiceTestCase):
 
 class AdministratorOrderServiceTests(OrderServiceTestCase):
 
+    def create_shipment(self, status, **overrides):
+        fields = {
+            "order": self.order,
+            "shipping_zone": ShippingZone.objects.get(
+                postal_code_prefix="500"
+            ),
+            "status": status,
+            "currency": self.order.currency,
+            "shipping_charge": self.order.shipping_charge,
+            "shipping_address_snapshot": self.order.shipping_address_snapshot,
+        }
+        fields.update(overrides)
+        return Shipment.objects.create(**fields)
+
+    def test_fulfilment_requires_shipment(self):
+        transitions = (
+            (Order.OrderStatus.PROCESSING, Order.OrderStatus.PACKED),
+            (Order.OrderStatus.PACKED, Order.OrderStatus.SHIPPED),
+            (Order.OrderStatus.SHIPPED, Order.OrderStatus.OUT_FOR_DELIVERY),
+            (Order.OrderStatus.OUT_FOR_DELIVERY, Order.OrderStatus.DELIVERED),
+        )
+        for previous_status, new_status in transitions:
+            with self.subTest(new_status=new_status):
+                self.order.status = previous_status
+                self.order.save(update_fields=["status"])
+                history_count = OrderStatusHistory.objects.filter(
+                    order=self.order
+                ).count()
+
+                with self.assertRaisesMessage(
+                    ValidationError, "A shipment is required"
+                ):
+                    OrderService.update_order_status(
+                        self.admin, self.order.id, new_status
+                    )
+
+                self.order.refresh_from_db()
+                self.assertEqual(self.order.status, previous_status)
+                self.assertEqual(
+                    OrderStatusHistory.objects.filter(order=self.order).count(),
+                    history_count,
+                )
+
+    def test_fulfilment_rejects_mismatched_shipment(self):
+        self.order.status = Order.OrderStatus.PACKED
+        self.order.save(update_fields=["status"])
+        self.create_shipment(Shipment.ShipmentStatus.PACKED)
+
+        with self.assertRaisesMessage(
+            ValidationError, "Shipment status does not permit"
+        ):
+            OrderService.update_order_status(
+                self.admin, self.order.id, Order.OrderStatus.SHIPPED
+            )
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.status, Order.OrderStatus.PACKED)
+        self.assertIsNone(self.order.shipped_at)
+
+    def test_fulfilment_rejects_inactive_shipment(self):
+        self.order.status = Order.OrderStatus.PACKED
+        self.order.save(update_fields=["status"])
+        self.create_shipment(
+            Shipment.ShipmentStatus.PICKED_UP,
+            is_active=False,
+            picked_up_at=timezone.now(),
+            shipped_at=timezone.now(),
+        )
+        with self.assertRaisesMessage(
+            ValidationError, "A shipment is required"
+        ):
+            OrderService.update_order_status(
+                self.admin, self.order.id, Order.OrderStatus.SHIPPED
+            )
+
+
     def test_admin_update_order_status(self):
 
         self.order.status = Order.OrderStatus.CONFIRMED
@@ -604,6 +682,11 @@ class AdministratorOrderServiceTests(OrderServiceTestCase):
 
         self.order.status = Order.OrderStatus.PACKED
         self.order.save(update_fields=["status"])
+        self.create_shipment(
+            Shipment.ShipmentStatus.PICKED_UP,
+            picked_up_at=timezone.now(),
+            shipped_at=timezone.now(),
+        )
 
         order = OrderService.update_order_status(
             actor=self.admin,
@@ -620,6 +703,10 @@ class AdministratorOrderServiceTests(OrderServiceTestCase):
         )
 
         self.order.save(update_fields=["status"])
+        self.create_shipment(
+            Shipment.ShipmentStatus.DELIVERED,
+            delivered_at=timezone.now(),
+        )
 
         order = OrderService.update_order_status(
             actor=self.admin,

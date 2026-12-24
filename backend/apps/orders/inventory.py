@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from apps.integrations.cancellation import ShipmentCancellationService
 from apps.products.models import Inventory
 
 from .models import (
@@ -441,6 +442,13 @@ class InventoryReservationService:
             notes="Order cancelled by customer.",
         )
 
+        # Any failure rolls back the order, history and stock release
+        # with the shipment cancellation in the same transaction.
+        ShipmentCancellationService.synchronize_cancelled_order(
+            order_id=order.id,
+            reason=reason,
+        )
+
         return order
 
     @staticmethod
@@ -500,6 +508,13 @@ class InventoryReservationService:
             previous_status=previous_status,
             new_status=order.status,
             notes=reason,
+        )
+
+        # Any failure rolls back the order, history and stock release
+        # with the shipment cancellation in the same transaction.
+        ShipmentCancellationService.synchronize_cancelled_order(
+            order_id=order.id,
+            reason=reason,
         )
 
         return True
