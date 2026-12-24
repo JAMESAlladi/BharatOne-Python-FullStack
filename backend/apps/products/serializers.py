@@ -3,6 +3,7 @@ BharatOne E-commerce API Serializers.
 """
 
 from rest_framework import serializers
+from drf_spectacular.utils import extend_schema_field
 
 from .models import (
     Category,
@@ -182,6 +183,7 @@ class ProductListSerializer(serializers.ModelSerializer):
 
         read_only_fields = fields
 
+    @extend_schema_field(ProductImageSerializer(allow_null=True))
     def get_primary_image(self, obj):
 
         image = obj.images.filter(
@@ -198,6 +200,7 @@ class ProductListSerializer(serializers.ModelSerializer):
             context=self.context,
         ).data
 
+    @extend_schema_field(InventorySerializer())
     def get_inventory(self, obj):
 
         inventory = getattr(obj, "inventory", None)
@@ -246,6 +249,7 @@ class ProductDetailSerializer(ProductListSerializer):
 
         read_only_fields = fields
 
+    @extend_schema_field(ProductImageSerializer(many=True))
     def get_images(self, obj):
 
         images = obj.images.filter(

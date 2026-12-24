@@ -9,6 +9,7 @@ import uuid
 from decimal import Decimal
 
 from rest_framework import serializers
+from drf_spectacular.utils import extend_schema_field
 
 from .models import (
     PaymentTransaction,
@@ -146,6 +147,7 @@ class PaymentDetailSerializer(PaymentListSerializer):
 
         read_only_fields = fields
 
+    @extend_schema_field(PaymentAttemptSerializer(many=True))
     def get_attempts(self, obj):
 
         attempts = obj.attempts.filter(
@@ -158,6 +160,7 @@ class PaymentDetailSerializer(PaymentListSerializer):
             many=True,
         ).data
 
+    @extend_schema_field(PaymentRefundSerializer(many=True))
     def get_refunds(self, obj):
 
         refunds = obj.refunds.filter(

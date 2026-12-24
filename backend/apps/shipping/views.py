@@ -6,6 +6,7 @@ from django.core.exceptions import (
     ValidationError as DjangoValidationError,
 )
 
+from drf_spectacular.utils import extend_schema
 from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
 
@@ -23,7 +24,10 @@ from .permissions import (
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .models import DeliveryPartner, ShippingZone
+from .models import (
+    DeliveryPartner, ShippingZone,
+    Shipment, DeliveryAssignment,
+)
 
 from .pricing import ShippingPricingService
 from .services import ShipmentService
@@ -33,6 +37,12 @@ from .delivery import DeliveryStatusService
 from .estimation import DeliveryEstimationService
 
 from .serializers import (
+    ShippingQuoteResponseSerializer,
+    ShippingServiceabilityResponseSerializer,
+    CustomerTrackingEventSerializer,
+    CustomerTrackingResponseSerializer,
+    ShipmentSummaryResponseSerializer,
+    LatestLocationResponseSerializer,
     DeliveryPartnerSerializer,
     ShippingZoneSerializer,
     ShipmentListSerializer,
@@ -178,6 +188,10 @@ class ShippingQuoteAPIView(CustomerShippingAPIView):
         ShippingQuoteThrottle,
     ]
 
+    @extend_schema(
+        request=ShippingQuoteRequestSerializer,
+        responses={200: ShippingQuoteResponseSerializer},
+    )
     def post(self, request):
 
         serializer = ShippingQuoteRequestSerializer(
@@ -205,6 +219,10 @@ class ShippingServiceabilityAPIView(
         ShippingQuoteThrottle,
     ]
 
+    @extend_schema(
+        request=ShippingServiceabilitySerializer,
+        responses={200: ShippingServiceabilityResponseSerializer},
+    )
     def post(self, request):
 
         serializer = ShippingServiceabilitySerializer(
@@ -243,6 +261,7 @@ class CustomerShipmentListAPIView(
         IsShippingCustomer,
     ]
 
+    queryset = Shipment.objects.none()
     serializer_class = ShipmentListSerializer
 
     def get_queryset(self):
@@ -262,6 +281,9 @@ class CustomerShipmentDetailAPIView(
         IsShipmentOwner,
     ]
 
+    @extend_schema(
+        responses={200: ShipmentDetailSerializer},
+    )
     def get(self, request, shipment_id):
 
         shipment = ShipmentService.get_shipment(
@@ -286,6 +308,9 @@ class ShipmentByTrackingNumberAPIView(
 ):
     """Track a shipment by tracking number."""
 
+    @extend_schema(
+        responses={200: CustomerTrackingResponseSerializer},
+    )
     def get(self, request, tracking_number):
 
         result = (
@@ -303,6 +328,9 @@ class ShipmentByOrderAPIView(
 ):
     """Track a shipment by order UUID."""
 
+    @extend_schema(
+        responses={200: CustomerTrackingResponseSerializer},
+    )
     def get(self, request, order_id):
 
         result = OrderTrackingService.track_by_order(
@@ -318,6 +346,9 @@ class ShipmentTimelineAPIView(
 ):
     """Retrieve customer-visible tracking events."""
 
+    @extend_schema(
+        responses={200: CustomerTrackingEventSerializer(many=True)},
+    )
     def get(self, request, shipment_id):
 
         timeline = (
@@ -335,6 +366,9 @@ class ShipmentSummaryAPIView(
 ):
     """Retrieve a shipment summary."""
 
+    @extend_schema(
+        responses={200: ShipmentSummaryResponseSerializer},
+    )
     def get(self, request, shipment_id):
 
         summary = ShipmentService.get_shipment_summary(
@@ -350,6 +384,9 @@ class ShipmentEstimateAPIView(
 ):
     """Retrieve estimated delivery information."""
 
+    @extend_schema(
+        responses={200: DeliveryEstimateSerializer},
+    )
     def get(self, request, shipment_id):
 
         result = (
@@ -369,6 +406,9 @@ class ShipmentLatestLocationAPIView(
 ):
     """Retrieve the latest reported location."""
 
+    @extend_schema(
+        responses={200: LatestLocationResponseSerializer},
+    )
     def get(self, request, shipment_id):
 
         result = OrderTrackingService.get_latest_location(
@@ -401,6 +441,7 @@ class AdminShipmentListAPIView(
         IsShippingAdministrator,
     ]
 
+    queryset = Shipment.objects.none()
     serializer_class = ShipmentListSerializer
 
     def get_queryset(self):
@@ -415,6 +456,9 @@ class AdminShipmentDetailAPIView(
 ):
     """Retrieve an administrator shipment record."""
 
+    @extend_schema(
+        responses={200: ShipmentDetailSerializer},
+    )
     def get(self, request, shipment_id):
 
         shipment = ShipmentService.get_admin_shipment(
@@ -432,6 +476,10 @@ class AdminShipmentCreateAPIView(
 ):
     """Create or retrieve an eligible shipment."""
 
+    @extend_schema(
+        request=ShipmentCreateSerializer,
+        responses={200: ShipmentDetailSerializer},
+    )
     def post(self, request):
 
         serializer = ShipmentCreateSerializer(
@@ -458,6 +506,10 @@ class AdminShipmentStatusAPIView(
 ):
     """Update a shipment lifecycle status."""
 
+    @extend_schema(
+        request=ShipmentStatusUpdateSerializer,
+        responses={200: ShipmentDetailSerializer},
+    )
     def post(self, request, shipment_id):
 
         serializer = ShipmentStatusUpdateSerializer(
@@ -499,6 +551,7 @@ class AdminAssignmentListAPIView(
         IsShippingAdministrator,
     ]
 
+    queryset = DeliveryAssignment.objects.none()
     serializer_class = DeliveryAssignmentSerializer
 
     def get_queryset(self):
@@ -514,6 +567,10 @@ class AdminAssignPartnerAPIView(
 ):
     """Assign a delivery partner."""
 
+    @extend_schema(
+        request=DeliveryAssignmentCreateSerializer,
+        responses={201: DeliveryAssignmentSerializer},
+    )
     def post(self, request, shipment_id):
 
         serializer = DeliveryAssignmentCreateSerializer(
@@ -545,6 +602,10 @@ class AdminAssignmentStatusAPIView(
 ):
     """Update delivery assignment status."""
 
+    @extend_schema(
+        request=AssignmentStatusUpdateSerializer,
+        responses={200: DeliveryAssignmentSerializer},
+    )
     def post(self, request, assignment_id):
 
         serializer = AssignmentStatusUpdateSerializer(
@@ -578,6 +639,10 @@ class AdminTrackingEventCreateAPIView(
 ):
     """Record a shipment tracking update."""
 
+    @extend_schema(
+        request=TrackingEventCreateSerializer,
+        responses={200: ShipmentTrackingEventSerializer},
+    )
     def post(self, request, shipment_id):
 
         serializer = TrackingEventCreateSerializer(
@@ -610,6 +675,10 @@ class AdminShipmentEstimateAPIView(
 ):
     """Initialize a shipment delivery estimate."""
 
+    @extend_schema(
+        request=None,
+        responses={200: ShipmentDetailSerializer},
+    )
     def post(self, request, shipment_id):
 
         shipment = (
@@ -639,6 +708,7 @@ class AdminDelayedShipmentListAPIView(
         IsShippingAdministrator,
     ]
 
+    queryset = Shipment.objects.none()
     serializer_class = ShipmentListSerializer
 
     def get_queryset(self):

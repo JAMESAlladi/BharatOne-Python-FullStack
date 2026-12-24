@@ -3,6 +3,7 @@ REST API serializers for BharatOne Shipping.
 """
 
 from rest_framework import serializers
+from drf_spectacular.utils import extend_schema_field
 
 from .models import (
     DeliveryPartner,
@@ -193,6 +194,7 @@ class ShipmentDetailSerializer(ShipmentListSerializer):
 
         read_only_fields = fields
 
+    @extend_schema_field(ShipmentTrackingEventSerializer(many=True))
     def get_tracking_events(self, obj):
 
         events = obj.tracking_events.filter(
@@ -210,6 +212,7 @@ class ShipmentDetailSerializer(ShipmentListSerializer):
             many=True,
         ).data
 
+    @extend_schema_field(serializers.IntegerField(allow_null=True))
     def get_remaining_delivery_days(self, obj):
 
         return (
@@ -217,6 +220,7 @@ class ShipmentDetailSerializer(ShipmentListSerializer):
             .get_remaining_delivery_days(obj)
         )
 
+    @extend_schema_field(serializers.IntegerField(min_value=0))
     def get_delay_days(self, obj):
 
         return DeliveryEstimationService.get_delay_days(
@@ -559,3 +563,93 @@ class ShippingServiceabilitySerializer(
     def validate_postal_code(self, value):
 
         return validate_postal_code(value)
+
+
+class ShippingQuoteResponseSerializer(serializers.Serializer):
+    zone_id = serializers.UUIDField()
+    zone_name = serializers.CharField()
+    postal_code = serializers.CharField()
+    city = serializers.CharField()
+    state = serializers.CharField()
+    country = serializers.CharField()
+    currency = serializers.CharField()
+    shipping_type = serializers.CharField()
+    subtotal = serializers.FloatField()
+    shipping_charge = serializers.FloatField()
+    total_before_tax = serializers.FloatField()
+    is_free_shipping = serializers.BooleanField()
+    free_standard_shipping_threshold = serializers.FloatField()
+    remaining_for_free_standard_shipping = serializers.FloatField()
+    supports_cod = serializers.BooleanField()
+
+
+class ShippingServiceabilityResponseSerializer(serializers.Serializer):
+    postal_code = serializers.CharField()
+    is_serviceable = serializers.BooleanField()
+    message = serializers.CharField(required=False)
+    zone_name = serializers.CharField(required=False)
+    city = serializers.CharField(required=False)
+    state = serializers.CharField(required=False)
+    supports_standard = serializers.BooleanField(required=False)
+    supports_express = serializers.BooleanField(required=False)
+    supports_same_day = serializers.BooleanField(required=False)
+    supports_cod = serializers.BooleanField(required=False)
+
+
+class CustomerTrackingEventSerializer(serializers.Serializer):
+    event_id = serializers.UUIDField()
+    event_type = serializers.CharField()
+    title = serializers.CharField()
+    description = serializers.CharField(allow_blank=True)
+    previous_status = serializers.CharField(allow_blank=True)
+    current_status = serializers.CharField()
+    location = serializers.CharField(allow_blank=True)
+    city = serializers.CharField(allow_blank=True)
+    state = serializers.CharField(allow_blank=True)
+    event_timestamp = serializers.DateTimeField()
+
+
+class ShipmentLocationSerializer(serializers.Serializer):
+    location = serializers.CharField(allow_blank=True)
+    city = serializers.CharField(allow_blank=True)
+    state = serializers.CharField(allow_blank=True)
+    updated_at = serializers.DateTimeField()
+
+
+class CustomerTrackingResponseSerializer(serializers.Serializer):
+    shipment_id = serializers.UUIDField()
+    tracking_number = serializers.CharField()
+    order_number = serializers.CharField()
+    status = serializers.CharField()
+    status_display = serializers.CharField()
+    shipping_type = serializers.CharField()
+    delivery_partner = serializers.CharField(allow_null=True)
+    estimated_delivery_date = serializers.DateField(allow_null=True)
+    delivered_at = serializers.DateTimeField(allow_null=True)
+    is_delivered = serializers.BooleanField()
+    is_delayed = serializers.BooleanField()
+    progress_percentage = serializers.IntegerField(allow_null=True)
+    latest_location = ShipmentLocationSerializer(allow_null=True)
+    tracking_events = CustomerTrackingEventSerializer(many=True)
+
+
+class ShipmentSummaryResponseSerializer(serializers.Serializer):
+    shipment_id = serializers.UUIDField()
+    tracking_number = serializers.CharField()
+    order_id = serializers.UUIDField()
+    order_number = serializers.CharField()
+    shipping_type = serializers.CharField()
+    status = serializers.CharField()
+    shipping_charge = serializers.FloatField()
+    currency = serializers.CharField()
+    delivery_partner = serializers.CharField(allow_null=True)
+    estimated_delivery_date = serializers.DateField(allow_null=True)
+    delivered_at = serializers.DateTimeField(allow_null=True)
+    delivery_attempts = serializers.IntegerField()
+    is_delivered = serializers.BooleanField()
+    is_delayed = serializers.BooleanField()
+    is_in_transit = serializers.BooleanField()
+
+
+class LatestLocationResponseSerializer(serializers.Serializer):
+    latest_location = ShipmentLocationSerializer(allow_null=True)

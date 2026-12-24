@@ -93,6 +93,12 @@ jobs:
         working-directory: backend
         run: python manage.py check
 
+      - name: Validate OpenAPI schema
+        working-directory: backend
+        env:
+          RAZORPAY_ENABLED: "False"
+        run: python manage.py spectacular --validate --fail-on-warn --file /tmp/bharatone-schema.yaml
+
       # Step 5: Verify committed migrations
 
       - name: Check pending migrations

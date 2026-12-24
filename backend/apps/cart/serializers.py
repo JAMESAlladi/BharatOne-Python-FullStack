@@ -6,6 +6,7 @@ serialization for shopping carts and wishlists.
 """
 
 from rest_framework import serializers
+from drf_spectacular.utils import extend_schema_field
 
 from .models import (
     Cart,
@@ -176,6 +177,7 @@ class CartSerializer(serializers.ModelSerializer):
 
         read_only_fields = fields
 
+    @extend_schema_field(CartItemSerializer(many=True))
     def get_items(self, obj):
 
         items = obj.items.filter(
@@ -345,6 +347,7 @@ class WishlistSerializer(serializers.ModelSerializer):
 
         read_only_fields = fields
 
+    @extend_schema_field(WishlistItemSerializer(many=True))
     def get_items(self, obj):
 
         items = obj.items.filter(

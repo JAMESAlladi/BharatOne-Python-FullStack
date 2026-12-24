@@ -299,6 +299,41 @@ SPECTACULAR_SETTINGS = {
     "DESCRIPTION": "Enterprise Digital Services Platform",
     "VERSION": "0.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
+
+    "ENUM_NAME_OVERRIDES": {
+        "OrderStatusEnum":
+            "apps.orders.models.Order.OrderStatus",
+
+        "OrderPaymentStatusEnum":
+            "apps.orders.models.Order.PaymentStatus",
+
+        "OrderPaymentMethodEnum":
+            "apps.orders.models.Order.PaymentMethod",
+
+        "PaymentTransactionStatusEnum":
+            "apps.payments.models.PaymentTransaction.PaymentStatus",
+
+        "GatewayPaymentMethodEnum":
+            "apps.payments.models.PaymentTransaction.PaymentMethod",
+
+        "PaymentAttemptStatusEnum":
+            "apps.payments.models.PaymentAttempt.AttemptStatus",
+
+        "PaymentRefundStatusEnum":
+            "apps.payments.models.PaymentRefund.RefundStatus",
+
+        "PaymentWebhookStatusEnum":
+            "apps.payments.models.PaymentWebhookEvent.EventStatus",
+
+        "ShipmentStatusEnum":
+            "apps.shipping.models.Shipment.ShipmentStatus",
+
+        "ShippingTypeEnum":
+            "apps.shipping.models.Shipment.ShippingType",
+
+        "DeliveryAssignmentStatusEnum":
+            "apps.shipping.models.DeliveryAssignment.AssignmentStatus",
+    },
 }
 
 
