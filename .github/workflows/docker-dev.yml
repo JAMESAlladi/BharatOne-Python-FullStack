@@ -1,0 +1,51 @@
+name: BharatOne Docker Integration CI
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/local-docker-demo"
+
+  pull_request:
+    branches:
+      - main
+      - "fix/**"
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize development credentials
+        run: python3 scripts/init_docker_dev.py
+
+      - name: Validate Docker Compose
+        run: docker compose --env-file .env.docker.dev -f compose.dev.yaml config --quiet
+
+      - name: Build and start containers
+        run: docker compose --env-file .env.docker.dev -f compose.dev.yaml up -d --build --wait --wait-timeout 180
+
+      - name: Run Docker smoke tests
+        run: python3 scripts/smoke_docker_dev.py
+
+      - name: Run backend regression tests
+        run: docker compose --env-file .env.docker.dev -f compose.dev.yaml exec -T backend python manage.py test apps --verbosity=1
+
+      - name: Validate migrations
+        run: docker compose --env-file .env.docker.dev -f compose.dev.yaml exec -T backend python manage.py makemigrations --check --dry-run
+
+      - name: Validate OpenAPI schema
+        run: docker compose --env-file .env.docker.dev -f compose.dev.yaml exec -T backend python manage.py spectacular --validate --fail-on-warn --file /tmp/schema.yaml
+
+      - name: Stop containers
+        if: always()
+        run: docker compose --env-file .env.docker.dev -f compose.dev.yaml down

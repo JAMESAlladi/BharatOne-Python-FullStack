@@ -1,0 +1,16 @@
+**
+!package.json
+!package-lock.json
+!index.html
+!vite.config.js
+!eslint.config.js
+!nginx.dev.conf
+!src/
+!src/**
+!public/
+!public/**
+
+**/.env*
+**/*.pem
+**/*.key
+**/secrets/
