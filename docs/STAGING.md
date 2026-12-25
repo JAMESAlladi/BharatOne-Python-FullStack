@@ -48,10 +48,22 @@ Run from the repository root:
 - Pillow security advisory remains unresolved.
 - Live payments remain disabled.
 - Sandbox payment refund verification remains separate.
-- Continuous monitoring is not configured.
+- Local health monitoring is available. Persistent production monitoring and alerting remain unconfigured.
 - Public production deployment is not approved.
 
 Never commit staging credentials, certificates' private
 keys or database backups.
 
 Do not expose the staging port publicly.
+
+## Local Health Monitoring
+
+Run a single health check:
+
+    python scripts/monitor_staging.py
+
+Watch service health every 30 seconds:
+
+    python scripts/monitor_staging.py --watch
+
+Press Ctrl+C to stop monitoring.
