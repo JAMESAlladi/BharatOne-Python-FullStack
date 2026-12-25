@@ -864,3 +864,155 @@ class PaymentRefundServiceTests(TestCase):
             second.amount,
             Decimal("5000.00"),
         )
+
+    def prepare_sync_refund(self, amount="1500.00"):
+        self.order.status = Order.OrderStatus.CONFIRMED
+        self.order.save(update_fields=["status"])
+
+        refund = self.request_refund(amount)
+        refund.status = PaymentRefund.RefundStatus.PROCESSING
+        refund.processed_by = self.administrator
+        refund.save()
+
+        return refund
+
+    def test_sync_partial_refund(self):
+        refund = self.prepare_sync_refund()
+
+        RefundService.record_gateway_result(
+            refund.id,
+            self.gateway_response(refund),
+        )
+
+        self.order.refresh_from_db()
+        self.payment.refresh_from_db()
+
+        self.assertEqual(
+            self.order.payment_status,
+            Order.PaymentStatus.PARTIALLY_REFUNDED,
+        )
+        self.assertEqual(
+            self.payment.refunded_amount,
+            Decimal("1500.00"),
+        )
+
+    def test_sync_full_refund(self):
+        refund = self.prepare_sync_refund("5000.00")
+
+        RefundService.record_gateway_result(
+            refund.id,
+            self.gateway_response(refund),
+        )
+
+        self.order.refresh_from_db()
+
+        self.assertEqual(
+            self.order.payment_status,
+            Order.PaymentStatus.REFUNDED,
+        )
+        self.assertEqual(
+            self.order.status,
+            Order.OrderStatus.CONFIRMED,
+        )
+
+    def test_sync_cumulative_refunds(self):
+        first = self.prepare_sync_refund("1500.00")
+
+        RefundService.record_gateway_result(
+            first.id,
+            self.gateway_response(first),
+        )
+
+        second = self.prepare_sync_refund("3500.00")
+        evidence = self.gateway_response(second)
+        evidence["id"] = "rfnd_Second123"
+
+        RefundService.record_gateway_result(
+            second.id,
+            evidence,
+        )
+
+        self.order.refresh_from_db()
+        self.payment.refresh_from_db()
+
+        self.assertEqual(
+            self.order.payment_status,
+            Order.PaymentStatus.REFUNDED,
+        )
+        self.assertEqual(
+            self.payment.refunded_amount,
+            Decimal("5000.00"),
+        )
+
+    def test_sync_duplicate_refund_result(self):
+        refund = self.prepare_sync_refund()
+        evidence = self.gateway_response(refund)
+
+        RefundService.record_gateway_result(refund.id, evidence)
+        RefundService.record_gateway_result(refund.id, evidence)
+
+        self.payment.refresh_from_db()
+
+        self.assertEqual(
+            self.payment.refunded_amount,
+            Decimal("1500.00"),
+        )
+
+    def test_sync_pending_and_failed_refund(self):
+        refund = self.prepare_sync_refund()
+
+        for gateway_status in ("pending", "failed"):
+            RefundService.record_gateway_result(
+                refund.id,
+                self.gateway_response(refund, gateway_status),
+            )
+
+            self.order.refresh_from_db()
+            self.payment.refresh_from_db()
+
+            self.assertEqual(
+                self.order.payment_status,
+                Order.PaymentStatus.PAID,
+            )
+            self.assertEqual(
+                self.payment.refunded_amount,
+                Decimal("0.00"),
+            )
+
+    def test_sync_inconsistent_order_payment_status(self):
+        refund = self.prepare_sync_refund()
+
+        self.order.payment_status = Order.PaymentStatus.PENDING
+        self.order.save(update_fields=["payment_status"])
+
+        RefundService.record_gateway_result(
+            refund.id,
+            self.gateway_response(refund),
+        )
+
+        self.order.refresh_from_db()
+        self.payment.refresh_from_db()
+        refund.refresh_from_db()
+
+        self.assertEqual(
+            self.order.payment_status,
+            Order.PaymentStatus.PENDING,
+        )
+        self.assertEqual(
+            refund.status,
+            PaymentRefund.RefundStatus.PROCESSED,
+        )
+        self.assertEqual(
+            self.payment.refunded_amount,
+            Decimal("1500.00"),
+        )
+
+        self.assertTrue(
+            self.payment.metadata["requires_reconciliation"]
+        )
+
+        self.assertTrue(
+            self.payment.metadata[
+                "order_refund_reconciliation_required"
+            ]
+        )

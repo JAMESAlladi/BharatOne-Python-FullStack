@@ -4,6 +4,7 @@ Order Management and Checkout System.
 """
 
 from rest_framework import serializers
+from drf_spectacular.utils import extend_schema_field
 
 from .models import (
     ShippingAddress,
@@ -213,6 +214,7 @@ class OrderListSerializer(
 
         read_only_fields = fields
 
+    @extend_schema_field(serializers.IntegerField(min_value=0))
     def get_total_items(self, obj):
 
         return sum(
@@ -267,6 +269,7 @@ class OrderDetailSerializer(OrderListSerializer):
 
         read_only_fields = fields
 
+    @extend_schema_field(OrderItemSerializer(many=True))
     def get_items(self, obj):
 
         items = obj.items.filter(
@@ -283,6 +286,7 @@ class OrderDetailSerializer(OrderListSerializer):
             context=self.context,
         ).data
 
+    @extend_schema_field(OrderStatusHistorySerializer(many=True))
     def get_status_history(self, obj):
 
         history = obj.status_history.filter(

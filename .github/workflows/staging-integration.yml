@@ -1,0 +1,83 @@
+name: BharatOne Staging Integration CI
+
+on:
+  push:
+    branches:
+      - main
+      - feat/staging-deployment
+
+  pull_request:
+    branches:
+      - main
+      - "fix/**"
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  staging-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Generate temporary staging credentials
+        run: python3 scripts/init_staging_secrets.py
+
+      - name: Generate staging TLS certificates
+        run: bash scripts/init_staging_tls.sh
+
+      - name: Validate staging configuration
+        run: docker compose --env-file .env.staging -f compose.staging.yaml config --quiet
+
+      - name: Start PostgreSQL and Redis
+        run: docker compose --env-file .env.staging -f compose.staging.yaml up -d --wait --wait-timeout 120 db redis
+
+      - name: Configure restricted application account
+        run: python3 scripts/init_staging_db_role.py
+
+      - name: Build staging images
+        run: docker compose --env-file .env.staging -f compose.staging.yaml build backend frontend
+
+      - name: Apply migrations
+        run: docker compose --env-file .env.staging -f compose.staging.yaml run --rm --no-deps backend python manage.py migrate --noinput
+
+      - name: Collect static files
+        run: docker compose --env-file .env.staging -f compose.staging.yaml run --rm --no-deps backend python manage.py collectstatic --noinput
+
+      - name: Start staging stack
+        run: docker compose --env-file .env.staging -f compose.staging.yaml up -d --no-build
+
+      - name: Wait for HTTPS readiness
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --noproxy '*' --cacert secrets/staging/ca.pem \
+              -fsS https://localhost:8443/api/v1/core/health/database/; then
+              exit 0
+            fi
+            sleep 3
+          done
+          exit 1
+
+      - name: Run staging integration checks
+        run: bash scripts/run_staging_checks.sh
+
+      - name: Display container status
+        if: always()
+        run: |
+          if [ -f .env.staging ]; then
+            docker compose --env-file .env.staging -f compose.staging.yaml ps
+          fi
+
+      - name: Clean up temporary CI environment
+        if: always()
+        run: |
+          if [ -f .env.staging ]; then
+            docker compose --env-file .env.staging -f compose.staging.yaml down -v --remove-orphans
+          fi

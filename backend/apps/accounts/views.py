@@ -10,7 +10,7 @@ Framework: Django REST Framework
 License: MIT
 """
 
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, inline_serializer
 from django.contrib.auth.password_validation import (
     validate_password,
 )
@@ -193,6 +193,17 @@ class ChangePasswordView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        request=ChangePasswordSerializer,
+        responses={
+            200: inline_serializer(
+                name="ChangePasswordResponse",
+                fields={
+                    "message": serializers.CharField(),
+                },
+            ),
+        },
+    )
     @transaction.atomic
     def post(self, request):
 
@@ -337,6 +348,21 @@ class AccountStatusView(APIView):
 
     permission_classes = [IsAuthenticated]
 
+    @extend_schema(
+        responses={
+            200: inline_serializer(
+                name="AccountStatusResponse",
+                fields={
+                    "username": serializers.CharField(),
+                    "role": serializers.CharField(),
+                    "is_active": serializers.BooleanField(),
+                    "is_email_verified": serializers.BooleanField(),
+                    "is_phone_verified": serializers.BooleanField(),
+                    "is_verified": serializers.BooleanField(),
+                },
+            ),
+        },
+    )
     def get(self, request):
 
         user = request.user

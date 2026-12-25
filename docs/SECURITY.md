@@ -927,3 +927,32 @@ MIT License.
 ---
 
 BharatOne - One India. One Platform.
+
+## Dependency Security Audit — 24 December 2026
+
+### Frontend
+
+- npm audit: zero reported vulnerabilities.
+- Automated security auditing enabled in GitHub Actions.
+- All 36 frontend tests passed.
+
+### Backend
+
+One unresolved dependency advisory remains:
+
+- Package: Pillow 13.0.0
+- Advisory: CVE-2026-137940
+- Patched version identified by upstream: 13.1.0
+- Status: patched release unavailable from the package index.
+- Direct ImageMath usage was not found in the backend source.
+
+Do not ignore or suppress this advisory.
+
+Do not enable public untrusted-image handling until a
+patched release is available and verified.
+
+After release, upgrade Pillow, update the dependency
+requirements, rerun pip-audit and execute all backend tests.
+
+Reference:
+https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9
