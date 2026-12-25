@@ -147,6 +147,7 @@ SECURE_PROXY_SSL_HEADER = None
 
 # Live and test gateway operations are disabled in production.
 RAZORPAY_ENABLED = False
+RAZORPAY_SANDBOX_CHECKOUT_ENABLED = False
 RAZORPAY_TEST_MODE = True
 RAZORPAY_KEY_ID = ""
 RAZORPAY_KEY_SECRET = ""

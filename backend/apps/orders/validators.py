@@ -6,6 +6,7 @@ and Checkout System.
 from decimal import Decimal
 from uuid import UUID
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 
 from apps.cart.validators import validate_cart_item
@@ -115,6 +116,21 @@ def validate_payment_method(payment_method):
     """
     Validate currently supported payment methods.
     """
+
+    if (
+        payment_method == Order.PaymentMethod.CARD
+        and settings.DEBUG
+        and settings.RAZORPAY_ENABLED
+        and settings.RAZORPAY_TEST_MODE
+        and settings.RAZORPAY_SANDBOX_CHECKOUT_ENABLED
+        and settings.RAZORPAY_KEY_ID.startswith("rzp_test_")
+        and settings.RAZORPAY_KEY_SECRET
+        and settings.RAZORPAY_WEBHOOK_SECRET
+        and settings.PAYMENT_SECURITY.get(
+            "ALLOW_LIVE_PAYMENTS", True
+        ) is False
+    ):
+        return True
 
     if payment_method not in SUPPORTED_PAYMENT_METHODS:
         raise ValidationError(

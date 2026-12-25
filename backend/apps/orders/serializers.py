@@ -3,7 +3,9 @@ REST API serializers for BharatOne
 Order Management and Checkout System.
 """
 
+from django.core.exceptions import ValidationError
 from rest_framework import serializers
+from .validators import validate_payment_method
 from drf_spectacular.utils import extend_schema_field
 
 from .models import (
@@ -79,7 +81,9 @@ class CheckoutSerializer(serializers.Serializer):
     payment_method = serializers.ChoiceField(
         choices=[
             Order.PaymentMethod.COD,
+            Order.PaymentMethod.CARD,
         ],
+        help_text="Card requires explicitly enabled development sandbox.",
         default=Order.PaymentMethod.COD,
     )
 
@@ -89,6 +93,15 @@ class CheckoutSerializer(serializers.Serializer):
         allow_blank=True,
         default="",
     )
+
+    def validate_payment_method(self, value):
+
+        try:
+            validate_payment_method(value)
+        except ValidationError as exc:
+            raise serializers.ValidationError(exc.messages) from exc
+
+        return value
 
     def validate_idempotency_key(self, value):
 

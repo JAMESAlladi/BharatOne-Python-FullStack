@@ -178,6 +178,15 @@ class InventoryReservationService:
             )
         )
 
+        if (
+            order.payment_method != Order.PaymentMethod.COD
+            and order.payment_status != Order.PaymentStatus.PAID
+        ):
+            raise ValidationError(
+                "Online payment must be completed "
+                "before confirming the order."
+            )
+
         if order.status == Order.OrderStatus.CONFIRMED:
             return order
 

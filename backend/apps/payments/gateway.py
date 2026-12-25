@@ -102,7 +102,7 @@ class RazorpayGateway:
 
         return identifier
 
-    def _request(self, method, endpoint, payload=None):
+    def _request(self, method, endpoint, payload=None, headers=None):
         """Execute an authenticated gateway API request."""
 
         try:
@@ -110,6 +110,7 @@ class RazorpayGateway:
                 method=method,
                 url=f"{self.BASE_URL}/{endpoint}",
                 json=payload,
+                headers=headers,
                 timeout=self.timeout,
                 allow_redirects=False,
             )
@@ -247,10 +248,17 @@ class RazorpayGateway:
             "receipt": receipt,
         }
 
+        idempotency_key = hashlib.sha256(
+            f"{gateway_payment_id}:{receipt}".encode()
+        ).hexdigest()[:40]
+
         return self._request(
             "POST",
             f"payments/{gateway_payment_id}/refund",
             payload,
+            headers={
+                "X-Refund-Idempotency": idempotency_key,
+            },
         )
 
     def fetch_refund(self, gateway_refund_id):

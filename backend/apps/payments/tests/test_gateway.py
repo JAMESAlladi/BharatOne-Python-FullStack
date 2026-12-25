@@ -450,6 +450,55 @@ class RazorpayGatewayTests(SimpleTestCase):
             150000,
         )
 
+    def test_refund_idempotency_key_is_stable(self):
+
+        with RazorpayGateway() as gateway:
+            for _ in range(2):
+                gateway.create_refund(
+                    gateway_payment_id="pay_Test123",
+                    amount=Decimal("10.00"),
+                    receipt="BOREF-TEST123",
+                )
+
+        calls = self.session.request.call_args_list
+
+        first = calls[0].kwargs["headers"]["X-Refund-Idempotency"]
+        second = calls[1].kwargs["headers"]["X-Refund-Idempotency"]
+
+        self.assertEqual(first, second)
+        self.assertGreaterEqual(len(first), 10)
+
+    def test_different_refunds_use_different_keys(self):
+
+        with RazorpayGateway() as gateway:
+            for receipt in ("BOREF-FIRST123", "BOREF-SECOND123"):
+                gateway.create_refund(
+                    gateway_payment_id="pay_Test123",
+                    amount=Decimal("10.00"),
+                    receipt=receipt,
+                )
+
+        calls = self.session.request.call_args_list
+
+        first = calls[0].kwargs["headers"]["X-Refund-Idempotency"]
+        second = calls[1].kwargs["headers"]["X-Refund-Idempotency"]
+
+        self.assertNotEqual(first, second)
+
+    def test_refund_timeout_does_not_retry(self):
+
+        self.session.request.side_effect = requests.exceptions.Timeout()
+
+        with RazorpayGateway() as gateway:
+            with self.assertRaises(GatewayRequestError):
+                gateway.create_refund(
+                    gateway_payment_id="pay_Test123",
+                    amount=Decimal("10.00"),
+                    receipt="BOREF-TIMEOUT123",
+                )
+
+        self.session.request.assert_called_once()
+
     def test_fetch_gateway_refund(self):
 
         self.response.json.return_value = {
