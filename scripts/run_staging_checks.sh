@@ -18,6 +18,8 @@ compose=(
 
 python3 scripts/smoke_staging.py
 
+python3 scripts/monitor_staging.py
+
 "${compose[@]}" exec -T backend \
     python manage.py shell -c '
 from config.celery import system_health_task
