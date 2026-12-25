@@ -1,5 +1,6 @@
 **
 !requirements.docker-dev.txt
+!requirements.staging.txt
 !backend/
 !backend/manage.py
 !backend/apps/
