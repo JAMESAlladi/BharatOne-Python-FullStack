@@ -721,6 +721,49 @@ class PaymentRefundServiceTests(TestCase):
             Decimal("0.00"),
         )
 
+    @patch("apps.payments.refunds.RazorpayGateway")
+    def test_refund_failure_preserves_safe_diagnostics(
+        self, mock_gateway
+    ):
+        refund = self.request_refund()
+        gateway = mock_gateway.return_value.__enter__.return_value
+
+        gateway.create_refund.side_effect = GatewayRequestError(
+            "Gateway request failed.",
+            http_status=400,
+            provider_code="BAD_REQUEST_ERROR",
+        )
+
+        with self.assertRaises(ValidationError):
+            RefundService.process_refund(
+                self.administrator, refund.id
+            )
+
+        refund.refresh_from_db()
+        self.payment.refresh_from_db()
+
+        self.assertEqual(refund.status, "processing")
+        self.assertEqual(
+            refund.failure_code,
+            "RECONCILIATION_REQUIRED",
+        )
+        self.assertIn("HTTP 400", refund.failure_reason)
+        self.assertIn(
+            "BAD_REQUEST_ERROR",
+            refund.failure_reason,
+        )
+        self.assertEqual(
+            self.payment.refunded_amount,
+            Decimal("0.00"),
+        )
+
+        with self.assertRaises(ValidationError):
+            RefundService.process_refund(
+                self.administrator, refund.id
+            )
+
+        gateway.create_refund.assert_called_once()
+
     def test_customer_cannot_process_refund(self):
 
         refund = self.request_refund()

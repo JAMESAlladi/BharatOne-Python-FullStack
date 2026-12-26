@@ -9,6 +9,7 @@
 - Independent gateway capture verification.
 - Atomic payment, order and inventory synchronization.
 - Refund idempotency protection.
+- Sanitized HTTP status and gateway error diagnostics.
 - Payment audit logging.
 
 ## Verified Results
@@ -16,8 +17,8 @@
 - INR 10 simulated payment successfully captured and verified.
 - Order successfully confirmed.
 - Inventory reservation successfully confirmed.
-- 2145 backend tests passed.
-- 81 gateway and refund tests passed.
+- 2149 backend tests passed.
+- 85 gateway and refund tests passed.
 - Strict OpenAPI validation passed.
 - No pending database migrations.
 

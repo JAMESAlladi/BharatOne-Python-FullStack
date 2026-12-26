@@ -31,6 +31,46 @@ class GatewayConfigurationError(PaymentGatewayError):
 class GatewayRequestError(PaymentGatewayError):
     """Raised when a gateway request fails."""
 
+    SAFE_PROVIDER_CODES = {
+        "BAD_REQUEST_ERROR",
+        "GATEWAY_ERROR",
+        "SERVER_ERROR",
+    }
+
+    def __init__(
+        self,
+        message="",
+        *,
+        http_status=None,
+        provider_code=None,
+    ):
+        super().__init__(message)
+
+        self.http_status = (
+            http_status
+            if type(http_status) is int
+            and 100 <= http_status <= 599
+            else None
+        )
+
+        self.provider_code = (
+            provider_code
+            if isinstance(provider_code, str)
+            and provider_code in self.SAFE_PROVIDER_CODES
+            else None
+        )
+
+    def diagnostic_summary(self):
+        parts = []
+
+        if self.http_status is not None:
+            parts.append(f"HTTP {self.http_status}")
+
+        if self.provider_code is not None:
+            parts.append(f"Provider code: {self.provider_code}")
+
+        return "; ".join(parts)
+
 
 class GatewayVerificationError(PaymentGatewayError):
     """Raised when signature verification fails."""
@@ -127,9 +167,24 @@ class RazorpayGateway:
             ) from exc
 
         if not 200 <= response.status_code < 300:
+            provider_code = None
+
+            try:
+                body = response.json()
+            except ValueError:
+                body = None
+
+            if isinstance(body, dict):
+                error = body.get("error")
+
+                if isinstance(error, dict):
+                    provider_code = error.get("code")
+
             raise GatewayRequestError(
                 f"Gateway returned HTTP "
-                f"{response.status_code}."
+                f"{response.status_code}.",
+                http_status=response.status_code,
+                provider_code=provider_code,
             )
 
         try:

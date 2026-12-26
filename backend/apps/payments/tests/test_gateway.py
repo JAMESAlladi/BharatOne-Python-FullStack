@@ -581,6 +581,64 @@ class RazorpayGatewayTests(SimpleTestCase):
                     "order_Test123"
                 )
 
+    def test_safe_gateway_http_diagnostics(self):
+
+        self.response.status_code = 400
+        self.response.json.return_value = {
+            "error": {
+                "code": "BAD_REQUEST_ERROR",
+                "description": "private-test-marker",
+            },
+        }
+
+        with RazorpayGateway() as gateway:
+            with self.assertRaises(GatewayRequestError) as caught:
+                gateway.fetch_payment("pay_Test123")
+
+        error = caught.exception
+
+        self.assertEqual(error.http_status, 400)
+        self.assertEqual(error.provider_code, "BAD_REQUEST_ERROR")
+        self.assertEqual(
+            error.diagnostic_summary(),
+            "HTTP 400; Provider code: BAD_REQUEST_ERROR",
+        )
+        self.assertNotIn(
+            "private-test-marker",
+            error.diagnostic_summary(),
+        )
+
+    def test_unknown_gateway_error_code_is_discarded(self):
+
+        self.response.status_code = 400
+        self.response.json.return_value = {
+            "error": {"code": "private-test-marker"},
+        }
+
+        with RazorpayGateway() as gateway:
+            with self.assertRaises(GatewayRequestError) as caught:
+                gateway.fetch_payment("pay_Test123")
+
+        self.assertIsNone(caught.exception.provider_code)
+        self.assertEqual(
+            caught.exception.diagnostic_summary(),
+            "HTTP 400",
+        )
+
+    def test_non_json_gateway_error_retains_http_status(self):
+
+        self.response.status_code = 502
+        self.response.json.side_effect = ValueError("Invalid JSON")
+
+        with RazorpayGateway() as gateway:
+            with self.assertRaises(GatewayRequestError) as caught:
+                gateway.fetch_payment("pay_Test123")
+
+        self.assertEqual(
+            caught.exception.diagnostic_summary(),
+            "HTTP 502",
+        )
+
     def test_gateway_session_closed(self):
 
         with RazorpayGateway():
