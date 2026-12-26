@@ -427,6 +427,13 @@ RAZORPAY_ENABLED = (
     os.getenv("RAZORPAY_ENABLED", "False").lower() == "true"
 )
 
+RAZORPAY_SANDBOX_CHECKOUT_ENABLED = (
+    os.getenv(
+        "RAZORPAY_SANDBOX_CHECKOUT_ENABLED",
+        "False",
+    ).lower() == "true"
+)
+
 RAZORPAY_KEY_ID = os.getenv(
     "RAZORPAY_KEY_ID",
     "",

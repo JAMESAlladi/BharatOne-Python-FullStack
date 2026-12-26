@@ -264,6 +264,26 @@ class InventoryConfirmationTests(
             Order.OrderStatus.CONFIRMED,
         )
 
+    def test_unpaid_online_order_cannot_be_confirmed(self):
+
+        self.order.payment_method = Order.PaymentMethod.CARD
+        self.order.save(update_fields=["payment_method"])
+
+        with self.assertRaises(ValidationError):
+            self.confirm_order()
+
+        self.order.refresh_from_db()
+        self.reservation.refresh_from_db()
+        self.inventory.refresh_from_db()
+
+        self.assertEqual(
+            self.order.status,
+            Order.OrderStatus.PENDING,
+        )
+        self.assertTrue(self.reservation.is_reserved)
+        self.assertEqual(self.inventory.quantity, 100)
+        self.assertEqual(self.inventory.reserved_quantity, 5)
+
     def test_order_confirmation_timestamp(self):
 
         order = self.confirm_order()

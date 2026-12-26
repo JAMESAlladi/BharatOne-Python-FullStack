@@ -330,10 +330,6 @@ class PaymentSettlementService:
 
         previous_status = payment.status
 
-        confirmed_order = InventoryReservationService.confirm_order(
-            actor, order.id
-        )
-
         payment.status = PaymentTransaction.PaymentStatus.CAPTURED
         payment.captured_at = timezone.now()
 
@@ -354,12 +350,16 @@ class PaymentSettlementService:
             "updated_at",
         ])
 
-        confirmed_order.payment_status = Order.PaymentStatus.PAID
+        order.payment_status = Order.PaymentStatus.PAID
 
-        confirmed_order.save(update_fields=[
+        order.save(update_fields=[
             "payment_status",
             "updated_at",
         ])
+
+        confirmed_order = InventoryReservationService.confirm_order(
+            actor, order.id
+        )
 
         TransactionAuditService.create_log(
             order=confirmed_order,

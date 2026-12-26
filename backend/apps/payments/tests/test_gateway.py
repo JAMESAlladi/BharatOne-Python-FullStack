@@ -450,6 +450,55 @@ class RazorpayGatewayTests(SimpleTestCase):
             150000,
         )
 
+    def test_refund_idempotency_key_is_stable(self):
+
+        with RazorpayGateway() as gateway:
+            for _ in range(2):
+                gateway.create_refund(
+                    gateway_payment_id="pay_Test123",
+                    amount=Decimal("10.00"),
+                    receipt="BOREF-TEST123",
+                )
+
+        calls = self.session.request.call_args_list
+
+        first = calls[0].kwargs["headers"]["X-Refund-Idempotency"]
+        second = calls[1].kwargs["headers"]["X-Refund-Idempotency"]
+
+        self.assertEqual(first, second)
+        self.assertGreaterEqual(len(first), 10)
+
+    def test_different_refunds_use_different_keys(self):
+
+        with RazorpayGateway() as gateway:
+            for receipt in ("BOREF-FIRST123", "BOREF-SECOND123"):
+                gateway.create_refund(
+                    gateway_payment_id="pay_Test123",
+                    amount=Decimal("10.00"),
+                    receipt=receipt,
+                )
+
+        calls = self.session.request.call_args_list
+
+        first = calls[0].kwargs["headers"]["X-Refund-Idempotency"]
+        second = calls[1].kwargs["headers"]["X-Refund-Idempotency"]
+
+        self.assertNotEqual(first, second)
+
+    def test_refund_timeout_does_not_retry(self):
+
+        self.session.request.side_effect = requests.exceptions.Timeout()
+
+        with RazorpayGateway() as gateway:
+            with self.assertRaises(GatewayRequestError):
+                gateway.create_refund(
+                    gateway_payment_id="pay_Test123",
+                    amount=Decimal("10.00"),
+                    receipt="BOREF-TIMEOUT123",
+                )
+
+        self.session.request.assert_called_once()
+
     def test_fetch_gateway_refund(self):
 
         self.response.json.return_value = {
@@ -531,6 +580,64 @@ class RazorpayGatewayTests(SimpleTestCase):
                 gateway.fetch_order(
                     "order_Test123"
                 )
+
+    def test_safe_gateway_http_diagnostics(self):
+
+        self.response.status_code = 400
+        self.response.json.return_value = {
+            "error": {
+                "code": "BAD_REQUEST_ERROR",
+                "description": "private-test-marker",
+            },
+        }
+
+        with RazorpayGateway() as gateway:
+            with self.assertRaises(GatewayRequestError) as caught:
+                gateway.fetch_payment("pay_Test123")
+
+        error = caught.exception
+
+        self.assertEqual(error.http_status, 400)
+        self.assertEqual(error.provider_code, "BAD_REQUEST_ERROR")
+        self.assertEqual(
+            error.diagnostic_summary(),
+            "HTTP 400; Provider code: BAD_REQUEST_ERROR",
+        )
+        self.assertNotIn(
+            "private-test-marker",
+            error.diagnostic_summary(),
+        )
+
+    def test_unknown_gateway_error_code_is_discarded(self):
+
+        self.response.status_code = 400
+        self.response.json.return_value = {
+            "error": {"code": "private-test-marker"},
+        }
+
+        with RazorpayGateway() as gateway:
+            with self.assertRaises(GatewayRequestError) as caught:
+                gateway.fetch_payment("pay_Test123")
+
+        self.assertIsNone(caught.exception.provider_code)
+        self.assertEqual(
+            caught.exception.diagnostic_summary(),
+            "HTTP 400",
+        )
+
+    def test_non_json_gateway_error_retains_http_status(self):
+
+        self.response.status_code = 502
+        self.response.json.side_effect = ValueError("Invalid JSON")
+
+        with RazorpayGateway() as gateway:
+            with self.assertRaises(GatewayRequestError) as caught:
+                gateway.fetch_payment("pay_Test123")
+
+        self.assertEqual(
+            caught.exception.diagnostic_summary(),
+            "HTTP 502",
+        )
 
     def test_gateway_session_closed(self):
 

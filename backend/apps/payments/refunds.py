@@ -19,6 +19,7 @@ from .models import (
 from .gateway import (
     RazorpayGateway,
     PaymentGatewayError,
+    GatewayRequestError,
 )
 
 from .services import PaymentService
@@ -316,15 +317,23 @@ class RefundService:
                 ValidationError,
             ) as exc:
 
+                failure_reason = (
+                    "Gateway refund result is uncertain."
+                )
+
+                if isinstance(exc, GatewayRequestError):
+                    diagnostics = exc.diagnostic_summary()
+
+                    if diagnostics:
+                        failure_reason += f" {diagnostics}."
+
                 PaymentRefund.objects.filter(
                     id=refund_id,
                     status=PaymentRefund.RefundStatus.PROCESSING,
                     gateway_refund_id__isnull=True,
                 ).update(
                     failure_code="RECONCILIATION_REQUIRED",
-                    failure_reason=(
-                        "Gateway refund result is uncertain."
-                    ),
+                    failure_reason=failure_reason,
                 )
 
                 raise ValidationError(

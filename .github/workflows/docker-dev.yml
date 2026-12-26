@@ -4,12 +4,14 @@ on:
   push:
     branches:
       - main
-      - "feat/local-docker-demo"
+      - "fix/**"
+      - "feat/**"
 
   pull_request:
     branches:
       - main
       - "fix/**"
+      - "feat/**"
 
   workflow_dispatch:
 
